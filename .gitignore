@@ -1,0 +1,37 @@
+# ---- Godot 4 ----
+# 导入缓存，体积大且可重新生成
+.godot/
+# Mono / C# 相关
+.mono/
+mono_crash.*.json
+
+# ---- 导出产物 ----
+*.exe
+*.pck
+*.zip
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+
+# ---- AI 工具的本地残留（按实际使用的工具增补）----
+.dsh/
+.astra/
+.agent/
+.cursor/
+.claude/
+.windsurf/
+
+# ---- 编辑器与系统 ----
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+*.log

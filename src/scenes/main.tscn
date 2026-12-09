@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+
+[node name="Main" type="Node2D"]
+
+[node name="Background" type="ColorRect" parent="."]
+offset_right = 1280.0
+offset_bottom = 720.0
+color = Color(0.043, 0.106, 0.169, 1)
+
+[node name="Title" type="Label" parent="."]
+offset_top = 300.0
+offset_right = 1280.0
+offset_bottom = 380.0
+theme_override_colors/font_color = Color(0.918, 0.949, 0.969, 1)
+theme_override_font_sizes/font_size = 48
+text = "精灵森海"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+offset_top = 390.0
+offset_right = 1280.0
+offset_bottom = 430.0
+theme_override_colors/font_color = Color(0.561, 0.702, 0.788, 1)
+theme_override_font_sizes/font_size = 20
+text = "v0.0.1　工程可以运行"
+horizontal_alignment = 1
+vertical_alignment = 1
