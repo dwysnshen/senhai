@@ -24,7 +24,8 @@
 
 | 你是谁 | 先读什么 |
 |---|---|
-| 新加入的 AI agent | `STATE.md` → `docs/COLLABORATION.md`（AI 分工与交接规则）→ 最近一份 `reports/` 交接日志 |
+| 本地 AI agent 第一次开工 | `START_HERE.md`（开工指南）→ `STATE.md` → `specs/` 里的当前任务 |
+| 新加入的其他 AI agent | `STATE.md` → `docs/COLLABORATION.md`（AI 分工与交接规则）→ 最近一份 `reports/` 交接日志 |
 | 想了解游戏设计 | `docs/GDD.md` |
 | 要生成美术或音乐 | `docs/STYLE.md` → `prompts/` |
 | 想知道某个决定为什么这么定 | `docs/decisions/` |
@@ -34,6 +35,7 @@
 ```
 senhai/
 ├── README.md              本文件
+├── START_HERE.md          开工指南，本地 AI agent 第一次开工先读它
 ├── STATE.md               项目状态快照，所有 agent 开工必读
 ├── docs/
 │   ├── GDD.md             设计文档

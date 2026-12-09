@@ -21,14 +21,16 @@
 - `specs/冒烟测试_2026-12-12.md`：周末管线冒烟测试单
 - `tools/check_assets.py`：素材尺寸与透明边缘检查脚本
 - 仓库骨架与 Godot 空工程
+- 仓库已推送到 GitHub：<https://github.com/dwysnshen/senhai>
+- `docs/COLLABORATION.md`：完整的 AI 分工与协作规则
+- `START_HERE.md`：本地 agent 的开工指南
 - 两张概念图初稿，仅作方向参考，见 `assets/concepts/`
 
 ## 下一步
 
-1. 用户在 GitHub 建公开仓库 `senhai`，完成首次推送。
-2. 周末（12-12 至 12-13）在家里电脑执行冒烟测试，报告写入 `reports/`。
-3. GLM 评审冒烟测试报告，决定主力生图渠道，并更新 `docs/STYLE.md` 的母图。
-4. 编写垂直切片的任务说明书（v0.1，见 GDD 第 11 节）。
+1. 在家里的电脑上执行冒烟测试（T-000）。开工时让本地 agent 先读 `START_HERE.md`。
+2. GLM 评审冒烟测试报告，决定主力生图渠道，并更新 `docs/STYLE.md` 的母图。
+3. 编写垂直切片的任务说明书（v0.1，见 GDD 第 11 节）。
 
 ## 风险
 
