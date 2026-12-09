@@ -14,7 +14,7 @@
 |---|---|---|
 | **GLM** | 远程，不能操作用户的电脑 | **共同负责架构**：写设计文档和任务说明书，评审，远程诊断，维护 `STATE.md` |
 | **Gemini**（网页版） | 远程 | **共同负责架构**：调研参考、提示词、概念图、音乐小样、设计与评审 |
-| **Gemini 反重力** | 家里的电脑 | Gemini 的本地形态：日常开发、测试、素材入库，也可以修改设计 |
+| **Gemini 反重力** | 家里的电脑 | **本地执行者**：按任务说明书做日常开发、测试、素材入库，不负责设计 |
 | **DeepSeek**（DSH） | 两台电脑 | 反重力额度用完后接手；在公司值班应急 |
 | **GPT Astra** | 公司的电脑，能力最强 | 只做架构定盘、攻克难题、每月终审，每月一到两次 |
 
@@ -24,7 +24,8 @@
 
 | 你是谁 | 先读什么 |
 |---|---|
-| 本地 AI agent 第一次开工 | `START_HERE.md`（开工指南）→ `STATE.md` → `specs/` 里的当前任务 |
+| 本地执行者（反重力、DeepSeek）第一次开工 | `START_HERE.md`（本地执行者的开工指南）→ `STATE.md` → `specs/` 里的当前任务 |
+| Gemini 网页版（共同设计者）第一次参与 | `GEMINI_START.md`（共同设计者的开工指南），按其中的清单读完全部文档 |
 | 新加入的其他 AI agent | `STATE.md` → `docs/COLLABORATION.md`（AI 分工与交接规则）→ 最近一份 `reports/` 交接日志 |
 | 想了解游戏设计 | `docs/GDD.md` |
 | 要生成美术或音乐 | `docs/STYLE.md` → `prompts/` |
@@ -35,7 +36,8 @@
 ```
 senhai/
 ├── README.md              本文件
-├── START_HERE.md          开工指南，本地 AI agent 第一次开工先读它
+├── START_HERE.md          本地执行者（反重力、DeepSeek）的开工指南
+├── GEMINI_START.md        Gemini 网页版（共同设计者）的开工指南
 ├── STATE.md               项目状态快照，所有 agent 开工必读
 ├── docs/
 │   ├── GDD.md             设计文档

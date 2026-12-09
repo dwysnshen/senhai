@@ -23,14 +23,16 @@
 - 仓库骨架与 Godot 空工程
 - 仓库已推送到 GitHub：<https://github.com/dwysnshen/senhai>
 - `docs/COLLABORATION.md`：完整的 AI 分工与协作规则
-- `START_HERE.md`：本地 agent 的开工指南
+- `START_HERE.md`：本地执行者（反重力、DeepSeek）的开工指南
+- `GEMINI_START.md`：Gemini 网页版（共同设计者）的开工指南
 - 两张概念图初稿，仅作方向参考，见 `assets/concepts/`
 
 ## 下一步
 
-1. 在家里的电脑上执行冒烟测试（T-000），并提交一份项目整体评估。开工时让本地 agent 先读 `START_HERE.md`。
-2. GLM 阅读项目整体评估并作出回应；评审冒烟测试报告，决定主力生图渠道，并更新 `docs/STYLE.md` 的母图。
-3. 编写垂直切片的任务说明书（v0.1，见 GDD 第 11 节）。
+1. 在家里的电脑上执行冒烟测试（T-000）。开工时让反重力或 DeepSeek 先读 `START_HERE.md`。
+2. 请 Gemini 网页版读 `GEMINI_START.md`，通读项目文档，并提交一份项目整体评估。
+3. GLM 阅读项目整体评估并作出回应；评审冒烟测试报告，决定主力生图渠道，并更新 `docs/STYLE.md` 的母图。
+4. 编写垂直切片的任务说明书（v0.1，见 GDD 第 11 节）。
 
 ## 风险
 
