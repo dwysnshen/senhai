@@ -260,9 +260,9 @@ func _apply_facing(dx: float) -> void:
 	var is_back := _facing == "back"
 	_rig.visible = not is_back
 	_back_sprite.visible = is_back
-	# 横向移动：骨架整体水平镜像（朝左时 scale.x 取负），不做换图
+	# 横向移动：左移用原图（马尾在画面右侧），右移水平镜像（马尾到左侧）
 	if absf(dx) >= 0.01:
-		_rig.scale.x = -SCALE if dx < 0.0 else SCALE
+		_rig.scale.x = -SCALE if dx > 0.0 else SCALE
 	else:
 		_rig.scale.x = SCALE
 
