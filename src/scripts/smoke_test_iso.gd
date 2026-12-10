@@ -1,8 +1,10 @@
 extends Node2D
-## T-000 立体感验证场景（2026-12-11 实机调整后）。
+## 立体感 / 部件骨骼验证场景（2026-12-11 第二版）。
 ##
-## 验证：新小石砖地面 + 主角 100px / 小怪 70px + 脚底接触影 + Y-Sort 前后遮挡
-##       + t2_front/back/side 三向切换（左移水平翻转）+ 迈步弹跳 / 转身压扁。
+## 主角用 rig_hero 的 7 个原生透明部件拼装成 2D 骨骼：
+##   髋部枢轴带动左右腿交替迈步，肩部枢轴带动手臂前后摆动，
+##   马尾单独枢轴做滞后摆动，躯干做轻微呼吸；左右移动整体水平翻转。
+## 敌人用 gemini_rgba/enemy_moth_34.png（原生透明底）+ 柔和接触影。
 ##
 ## 用法：
 ##   Godot_v4.7.2-stable_win64.exe --path src --resolution 1280x720 \
@@ -10,30 +12,49 @@ extends Node2D
 ##       --shot-dir="D:/.../reports/smoke-test/engine" [--demo]
 
 const GROUND := "res://assets/smoke/gemini/layer_ground.png"
-const HERO_FRONT := "res://assets/smoke/tmp3/t2_front.png"
-const HERO_BACK := "res://assets/smoke/tmp3/t2_back.png"
-const HERO_SIDE := "res://assets/smoke/tmp3/t2_side.png"
-const BEETLE := "res://assets/smoke/gemini/enemy_beetle.png"
-const MOTH := "res://assets/smoke/gemini/enemy_moth.png"
+const RIG_DIR := "res://assets/smoke/rig_hero"
+const HERO_BACK := "res://assets/smoke/gemini_rgba/hero_back_34.png"
+const MOTH := "res://assets/smoke/gemini_rgba/enemy_moth_34.png"
 
-const HERO_HEIGHT := 100.0
-const ENEMY_HEIGHT := 70.0
-const SPEED := 230.0
-const STEP_FREQ := 11.0
-const STEP_HEIGHT := 5.0
-const TURN_TIME := 0.16
+const HERO_HEIGHT := 140.0
+const ENEMY_HEIGHT := 96.0
+const RIG_HEIGHT := 910.0          # 部件拼装后的原始像素总高（校准值）
+const SCALE := HERO_HEIGHT / RIG_HEIGHT
+const SPEED := 235.0
+const STEP_RATE := 8.5             # 每秒步频
+const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
+
+# 各部件相对脚底（y 向上为负）的挂点，单位是拼装原始像素；
+# 挂点即旋转枢轴（髋 / 肩 / 马尾根部），图片再按 offset 摆到枢轴下。
+const LEG_L_POS := Vector2(-32, -250)
+const LEG_R_POS := Vector2(32, -250)
+const LEG_L_OFFSET := Vector2(-14, 0)
+const LEG_R_OFFSET := Vector2(-6, 0)
+const TORSO_POS := Vector2(-158, -545)
+const HEAD_POS := Vector2(-178, -912)
+const PONYTAIL_ROOT := Vector2(50, -844)
+const PONYTAIL_IMG_OFFSET := Vector2(-20, -40)
+const ARM_L_POS := Vector2(-95, -505)
+const ARM_R_POS := Vector2(95, -505)
+const ARM_L_OFFSET := Vector2(-85, -20)
+const ARM_R_OFFSET := Vector2(-61, -20)
 
 var _shot_dir := ""
 var _demo := false
 var _hero: Node2D
-var _hero_body: Sprite2D
-var _hero_shadow: Sprite2D
-var _hero_views := {}
+var _rig: Node2D
+var _back_sprite: Sprite2D
+var _shadow: Sprite2D
+var _leg_l: Node2D
+var _leg_r: Node2D
+var _arm_l: Node2D
+var _arm_r: Node2D
+var _ponytail: Node2D
 var _facing := "front"
+var _phase := 0.0
+var _time := 0.0
 var _turn := 0.0
-var _step := 0.0
 var _shadow_texture: Texture2D
-var _beetle: Node2D
 var _moth: Node2D
 
 
@@ -45,31 +66,42 @@ func _ready() -> void:
 			_demo = true
 	_shadow_texture = _make_shadow_texture()
 	_build_background()
-	_build_actors()
+	_build_hero()
+	_build_moth()
 	_build_hud()
-	print("ISO: 地面 %s，主角 %.0f px，敌人 %.0f px" % [GROUND, HERO_HEIGHT, ENEMY_HEIGHT])
-	print("ISO: Y-Sort=%s，窗口 %s" % [_hero.get_parent().y_sort_enabled,
+	print("RIG: 主角 %.0f px（部件骨骼），敌人 %.0f px，比例 %.3f" % [
+		HERO_HEIGHT, ENEMY_HEIGHT, SCALE])
+	print("RIG: Y-Sort=%s，窗口 %s" % [_hero.get_parent().y_sort_enabled,
 			DisplayServer.window_get_size()])
 	if _demo:
-		print("ISO: 演示模式——方向键移动，Q 轮换朝向，Esc 退出")
+		print("RIG: 演示模式——方向键移动，Q 轮换朝向，Esc 退出")
 		return
 	_run_capture()
 
 
 func _make_shadow_texture() -> Texture2D:
-	## 生成一张椭圆软影：边缘羽化、中心约 55% 不透明。
-	var width := 128
+	## 扁平柔和的深渊蓝椭圆：高度约为宽度的 1/4，中心 0.45 不透明，边缘羽化。
+	var width := 256
 	var height := 64
 	var image := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
 	for y in height:
 		for x in width:
-			var nx := (x - (width - 1) * 0.5) / (width * 0.46)
-			var ny := (y - (height - 1) * 0.5) / (height * 0.42)
-			var distance := sqrt(nx * nx + ny * ny)
-			var alpha := clampf(1.0 - distance, 0.0, 1.0)
-			alpha = pow(alpha, 1.4) * 0.78
-			image.set_pixel(x, y, Color(0.02, 0.04, 0.07, alpha))
+			var nx := (x - (width - 1) * 0.5) / (width * 0.5)
+			var ny := (y - (height - 1) * 0.5) / (height * 0.5)
+			var radius := sqrt(nx * nx + ny * ny)
+			var feather := 1.0 - smoothstep(0.55, 1.0, radius)
+			image.set_pixel(x, y, Color(SHADOW_COLOR.r, SHADOW_COLOR.g,
+					SHADOW_COLOR.b, 0.45 * feather))
 	return ImageTexture.create_from_image(image)
+
+
+func _make_shadow(width: float) -> Sprite2D:
+	var shadow := Sprite2D.new()
+	shadow.name = "Shadow"
+	shadow.texture = _shadow_texture
+	shadow.scale = Vector2(width / 256.0, width / 256.0)
+	shadow.position = Vector2(0, 0)
+	return shadow
 
 
 func _build_background() -> void:
@@ -82,32 +114,22 @@ func _build_background() -> void:
 	add_child(ground)
 
 
-func _make_actor(texture_path: String, height: float, shadow_ratio: float) -> Node2D:
-	## 每个落地实体 = 根节点（脚底位置）+ 接触影 + 身体。
-	var actor := Node2D.new()
-	var shadow := Sprite2D.new()
-	shadow.name = "Shadow"
-	shadow.texture = _shadow_texture
-	var shadow_width := height * shadow_ratio
-	shadow.scale = Vector2(shadow_width / 128.0, shadow_width / 128.0 * 0.42)
-	shadow.position = Vector2(0, 2)
-	actor.add_child(shadow)
-
-	var body := Sprite2D.new()
-	body.name = "Body"
-	body.texture = load(texture_path)
-	body.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var factor := height / body.texture.get_height()
-	body.scale = Vector2(factor, factor)
-	body.offset = Vector2(0, -body.texture.get_height() * 0.5)
-	actor.add_child(body)
-	actor.set_meta("body", body)
-	actor.set_meta("shadow", shadow)
-	return actor
+func _part(part_name: String, pivot: Vector2, image_offset := Vector2.ZERO) -> Node2D:
+	## 建立一个枢轴节点，并在其下挂一张以左上角定位的部件图。
+	var node := Node2D.new()
+	node.name = part_name
+	node.position = pivot
+	var sprite := Sprite2D.new()
+	sprite.name = "Sprite"
+	sprite.texture = load("%s/%s.png" % [RIG_DIR, part_name.to_lower()])
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.centered = false
+	sprite.position = image_offset
+	node.add_child(sprite)
+	return node
 
 
-func _build_actors() -> void:
-	## Y-Sort 容器：子节点按 y 排序，实现前后遮挡。
+func _build_hero() -> void:
 	var world := Node2D.new()
 	world.name = "YSortedWorld"
 	world.y_sort_enabled = true
@@ -115,60 +137,89 @@ func _build_actors() -> void:
 
 	_hero = Node2D.new()
 	_hero.name = "Hero"
-	_hero.position = Vector2(640, 430)
+	_hero.position = Vector2(640, 470)
 
-	_hero_shadow = Sprite2D.new()
-	_hero_shadow.name = "Shadow"
-	_hero_shadow.texture = _shadow_texture
-	_hero_shadow.scale = Vector2(HERO_HEIGHT * 0.78 / 128.0, HERO_HEIGHT * 0.78 / 128.0 * 0.42)
-	_hero_shadow.position = Vector2(0, 2)
-	_hero.add_child(_hero_shadow)
+	_shadow = _make_shadow(HERO_HEIGHT * 0.62)
+	_hero.add_child(_shadow)
 
-	for key in ["front", "back", "side"]:
-		var path: String = {"front": HERO_FRONT, "back": HERO_BACK, "side": HERO_SIDE}[key]
-		var view := Sprite2D.new()
-		view.name = "Body_" + key
-		view.texture = load(path)
-		view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var factor := HERO_HEIGHT / view.texture.get_height()
-		view.scale = Vector2(factor, factor)
-		view.offset = Vector2(0, -view.texture.get_height() * 0.5)
-		view.visible = key == "front"
-		_hero.add_child(view)
-		_hero_views[key] = view
-	_hero_body = _hero_views["front"]
+	_rig = Node2D.new()
+	_rig.name = "Rig"
+	_rig.scale = Vector2(SCALE, SCALE)
+	_hero.add_child(_rig)
+
+	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
+	_rig.add_child(_leg_l)
+	_leg_r = _part("Leg_r", LEG_R_POS, LEG_R_OFFSET)
+	_rig.add_child(_leg_r)
+
+	var torso := _part("Torso", TORSO_POS)
+	_rig.add_child(torso)
+
+	var head := _part("Head", HEAD_POS)
+	_rig.add_child(head)
+
+	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET)
+	_rig.add_child(_ponytail)
+
+	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
+	_rig.add_child(_arm_l)
+	_arm_r = _part("Arm_r", ARM_R_POS, ARM_R_OFFSET)
+	_rig.add_child(_arm_r)
+
+	_back_sprite = Sprite2D.new()
+	_back_sprite.name = "BackView"
+	_back_sprite.texture = load(HERO_BACK)
+	_back_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var factor := HERO_HEIGHT / _back_sprite.texture.get_height()
+	_back_sprite.scale = Vector2(factor, factor)
+	_back_sprite.offset = Vector2(0, -_back_sprite.texture.get_height() * 0.5)
+	_back_sprite.visible = false
+	_hero.add_child(_back_sprite)
+
 	world.add_child(_hero)
 
-	_beetle = _make_actor(BEETLE, ENEMY_HEIGHT, 0.85)
-	_beetle.name = "Beetle"
-	_beetle.position = Vector2(430, 360)
-	world.add_child(_beetle)
 
-	_moth = _make_actor(MOTH, ENEMY_HEIGHT, 0.95)
+func _build_moth() -> void:
+	var world := get_node("YSortedWorld")
+	_moth = Node2D.new()
 	_moth.name = "Moth"
-	_moth.position = Vector2(830, 500)
+	_moth.position = Vector2(860, 520)
+
+	var shadow := _make_shadow(ENEMY_HEIGHT * 0.55)
+	_moth.add_child(shadow)
+
+	var body := Sprite2D.new()
+	body.name = "Body"
+	body.texture = load(MOTH)
+	body.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var factor := ENEMY_HEIGHT / body.texture.get_height()
+	body.scale = Vector2(factor, factor)
+	body.offset = Vector2(0, -body.texture.get_height() * 0.5)
+	_moth.add_child(body)
+	_moth.set_meta("body", body)
+
 	world.add_child(_moth)
 
 
 func _build_hud() -> void:
 	var backdrop := ColorRect.new()
 	backdrop.position = Vector2(20, 10)
-	backdrop.size = Vector2(940, 40)
+	backdrop.size = Vector2(960, 40)
 	backdrop.color = Color(0.043, 0.106, 0.169, 0.62)
 	backdrop.z_index = 20
 	add_child(backdrop)
 
 	var title := Label.new()
 	title.position = Vector2(32, 18)
-	title.text = "T-000 立体感验证：3/4 视角 · 主角 100px · 小怪 70px · 接触影 + Y-Sort"
+	title.text = "T-000 骨骼验证：主角 140px · 小怪 96px · 7 部件迈步 · 柔和接触影 · Y-Sort"
 	title.add_theme_color_override("font_color", Color(0.918, 0.949, 0.969))
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 19)
 	title.z_index = 21
 	add_child(title)
 
 	var hint := Label.new()
 	hint.position = Vector2(32, 690)
-	hint.text = "方向键移动：上下=正/背面，左右=侧面（左移自动翻转）"
+	hint.text = "方向键移动：上下=正/背面，左右=侧面（水平翻转）"
 	hint.add_theme_color_override("font_color", Color(0.561, 0.702, 0.788))
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.z_index = 21
@@ -176,21 +227,20 @@ func _build_hud() -> void:
 
 
 func _process(delta: float) -> void:
+	_time += delta
 	var direction := Vector2(
 		Input.get_axis("ui_left", "ui_right"),
 		Input.get_axis("ui_up", "ui_down"))
 	var moving := direction.length() > 0.01
 	if moving:
-		var step_vector := direction.normalized()
-		_hero.position += step_vector * SPEED * delta
+		_hero.position += direction.normalized() * SPEED * delta
 		_hero.position.x = clampf(_hero.position.x, 90, 1190)
-		_hero.position.y = clampf(_hero.position.y, 190, 640)
-		_set_facing_for(step_vector)
+		_hero.position.y = clampf(_hero.position.y, 220, 650)
+		_set_facing(direction)
+	_animate(delta, moving)
 
-	_animate_hero(delta, moving)
 
-
-func _set_facing_for(direction: Vector2) -> void:
+func _set_facing(direction: Vector2) -> void:
 	var target := _facing
 	if absf(direction.x) >= absf(direction.y):
 		target = "side"
@@ -198,40 +248,51 @@ func _set_facing_for(direction: Vector2) -> void:
 		target = "front" if direction.y > 0.0 else "back"
 	if target != _facing:
 		_facing = target
-		_turn = TURN_TIME
-	for key in _hero_views:
-		_hero_views[key].visible = key == _facing
-	var side: Sprite2D = _hero_views["side"]
-	side.flip_h = direction.x < 0.0
-	_hero_body = _hero_views[_facing]
+		_turn = 0.16
+	_apply_facing(direction.x)
 
 
-func _animate_hero(delta: float, moving: bool) -> void:
-	if moving:
-		_step += delta
+func _apply_facing(dx: float) -> void:
+	var is_back := _facing == "back"
+	_rig.visible = not is_back
+	_back_sprite.visible = is_back
+	var mirrored := absf(dx) >= 0.01 and dx < 0.0
+	if _facing == "side":
+		_rig.scale.x = -SCALE if mirrored else SCALE
 	else:
-		_step = 0.0
+		_rig.scale.x = SCALE
 
-	# 迈步弹跳：身体上下起伏 + 轻微左右摇摆，影子随之轻微缩放
-	var bounce := absf(sin(_step * STEP_FREQ)) * STEP_HEIGHT if moving else 0.0
-	var sway := sin(_step * STEP_FREQ) * 0.035 if moving else lerpf(_hero_body.rotation, 0.0, delta * 8.0)
 
-	# 转身压扁：短暂横向拉伸、纵向压缩
+func _animate(delta: float, moving: bool) -> void:
+	if moving:
+		_phase += delta * STEP_RATE
+	else:
+		_phase = lerpf(_phase, roundf(_phase / PI) * PI, delta * 6.0)
+
+	var swing := sin(_phase)
+	var idle := sin(_time * 2.0)
+
+	# 双腿交替、手臂反摆
+	_leg_l.rotation = swing * 0.42 if moving else 0.0
+	_leg_r.rotation = -swing * 0.42 if moving else 0.0
+	_arm_l.rotation = -swing * 0.32 if moving else idle * 0.02
+	_arm_r.rotation = swing * 0.32 if moving else idle * 0.02
+
+	# 马尾滞后摆动 + 静止时的轻微飘动
+	var ponytail_target := 0.0
+	if moving:
+		ponytail_target = sin(_phase - 0.9) * 0.12
+	else:
+		ponytail_target = idle * 0.03
+	_ponytail.rotation = lerpf(_ponytail.rotation, ponytail_target, minf(1.0, delta * 10.0))
+
+	# 躯干呼吸 + 步态上下起伏（作用在整条骨架上）
+	var breath := 1.0 + sin(_time * 2.2) * 0.012
+	var bob := -absf(sin(_phase)) * 2.2 if moving else 0.0
+	_rig.scale.y = SCALE * breath
+	_rig.position.y = bob
+
 	_turn = maxf(0.0, _turn - delta)
-	var squash := _turn / TURN_TIME if TURN_TIME > 0.0 else 0.0
-	var squash_x := 1.0 + 0.14 * squash
-	var squash_y := 1.0 - 0.16 * squash
-
-	for key in _hero_views:
-		var view: Sprite2D = _hero_views[key]
-		view.position.y = -bounce
-		view.rotation = sway
-		var base := HERO_HEIGHT / view.texture.get_height()
-		view.scale = Vector2(base * squash_x, base * squash_y)
-
-	var shadow_scale := 1.0 - 0.12 * (bounce / STEP_HEIGHT if STEP_HEIGHT > 0.0 else 0.0)
-	_hero_shadow.scale = Vector2(HERO_HEIGHT * 0.78 / 128.0 * shadow_scale,
-			HERO_HEIGHT * 0.78 / 128.0 * 0.42 * shadow_scale)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -243,48 +304,48 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_Q:
 			var order := ["front", "back", "side"]
 			_facing = order[(order.find(_facing) + 1) % order.size()]
-			for key in _hero_views:
-				_hero_views[key].visible = key == _facing
-			_turn = TURN_TIME
-			_hero_body = _hero_views[_facing]
+			_apply_facing(0.0)
 
 
 func _run_capture() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await _shot("iso_01_idle")
+	await _shot("rig_01_idle")
 
-	# 向上走：背面
-	Input.action_press("ui_up")
-	await get_tree().create_timer(0.7).timeout
-	await _shot("iso_02_walk_back")
-	Input.action_release("ui_up")
+	# 向下走（正面）
+	Input.action_press("ui_down")
+	await get_tree().create_timer(0.55).timeout
+	await _shot("rig_02_walk_front")
+	Input.action_release("ui_down")
 
-	# 向左走：侧面（水平翻转）
+	# 向左走（侧面翻转），连拍 4 帧看步态
 	Input.action_press("ui_left")
-	await get_tree().create_timer(0.7).timeout
-	await _shot("iso_03_walk_side_left")
+	await get_tree().create_timer(0.35).timeout
+	for index in 4:
+		await _shot("rig_03_walk_left_%d" % index)
+		await get_tree().create_timer(0.12).timeout
 	Input.action_release("ui_left")
 
-	# 转身瞬间的压扁
+	# 向上走（背面）
+	Input.action_press("ui_up")
+	await get_tree().create_timer(0.6).timeout
+	await _shot("rig_04_walk_back")
+	Input.action_release("ui_up")
+
+	# Y-Sort：主角在蛾子后 / 前
+	_hero.position = Vector2(860, 470)
+	await _shot("rig_05_ysort_behind")
+	_hero.position = Vector2(860, 575)
+	await _shot("rig_06_ysort_front")
+
+	# 比例对照（先回到正面）
 	_facing = "front"
-	_set_facing_for(Vector2(0, 1))
-	_turn = TURN_TIME
-	await _shot("iso_04_turn_squash")
+	_apply_facing(1.0)
+	_hero.position = Vector2(660, 560)
+	_moth.position = Vector2(360, 560)
+	await _shot("rig_07_scale_compare")
 
-	# Y-Sort：先站到蛾子后面，再站到它前面
-	_hero.position = Vector2(830, 468)
-	await _shot("iso_05_ysort_behind")
-	_hero.position = Vector2(830, 538)
-	await _shot("iso_06_ysort_front")
-
-	# 主角与小怪同框的比例
-	_hero.position = Vector2(640, 480)
-	_beetle.position = Vector2(360, 480)
-	await _shot("iso_07_scale_compare")
-
-	print("ISO: 截图序列完成（主角 %.0f px、敌人 %.0f px、Y-Sort=%s）" % [
-		HERO_HEIGHT, ENEMY_HEIGHT, _hero.get_parent().y_sort_enabled])
+	print("RIG: 截图序列完成（主角 %.0f px 部件骨骼，敌人 %.0f px）" % [HERO_HEIGHT, ENEMY_HEIGHT])
 	get_tree().quit()
 
 
@@ -296,6 +357,6 @@ func _shot(name: String) -> void:
 	var path := "%s/%s.png" % [_shot_dir, name]
 	var error := image.save_png(path)
 	if error == OK:
-		print("ISO: 截图 %s (%dx%d)" % [path, image.get_width(), image.get_height()])
+		print("RIG: 截图 %s (%dx%d)" % [path, image.get_width(), image.get_height()])
 	else:
-		print("ISO: 截图失败 %s，错误 %d" % [path, error])
+		print("RIG: 截图失败 %s，错误 %d" % [path, error])
