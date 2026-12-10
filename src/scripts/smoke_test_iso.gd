@@ -159,11 +159,13 @@ func _build_hero() -> void:
 	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
 	_rig.add_child(_leg_l)
 
+	_arm_r = _part("Arm_r", ARM_R_POS, ARM_R_OFFSET)
+	_rig.add_child(_arm_r)
+
 	var torso := _part("Torso", TORSO_POS)
 	_rig.add_child(torso)
 
-	_arm_r = _part("Arm_r", ARM_R_POS, ARM_R_OFFSET)
-	_rig.add_child(_arm_r)
+	# 近侧手臂放到躯干前层，向前摆臂时自然掠过裙摆前方；远侧手臂在躯干后方
 	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
 	_rig.add_child(_arm_l)
 
@@ -286,26 +288,19 @@ func _animate(delta: float, moving: bool) -> void:
 	var swing := sin(_phase)
 	var idle := sin(_time * 2.0)
 
-	# 双腿交替；手臂采用"3/4透视前后摆臂"：前伸略拉长下沉、后收略缩短上抬，
-	# 左右手与对侧腿同步反向交替，旋转幅度压小以消除雨刮器感
+	# 双腿交替；肩部固定不耸肩，先把A字手臂往体侧收拢再做真正的前后摆臂（近侧臂在身前、远侧臂在身后）
 	_leg_l.rotation = swing * 0.42 if moving else 0.0
 	_leg_r.rotation = -swing * 0.42 if moving else 0.0
+	_arm_l.position = ARM_L_POS
+	_arm_r.position = ARM_R_POS
+	_arm_l.scale = Vector2.ONE
+	_arm_r.scale = Vector2.ONE
 	if moving:
-		var l_fwd := -swing
-		var r_fwd := swing
-		_arm_l.position = ARM_L_POS + Vector2(0.0, l_fwd * 6.0)
-		_arm_r.position = ARM_R_POS + Vector2(0.0, r_fwd * 6.0)
-		_arm_l.scale = Vector2(1.0, 1.0 + l_fwd * 0.06)
-		_arm_r.scale = Vector2(1.0, 1.0 + r_fwd * 0.06)
-		_arm_l.rotation = -l_fwd * 0.06
-		_arm_r.rotation = r_fwd * 0.06
+		_arm_l.rotation = 0.38 - swing * 0.35
+		_arm_r.rotation = -0.35 + swing * 0.35
 	else:
-		_arm_l.position = ARM_L_POS + Vector2(0.0, idle * 1.5)
-		_arm_r.position = ARM_R_POS + Vector2(0.0, idle * 1.5)
-		_arm_l.scale = Vector2.ONE
-		_arm_r.scale = Vector2.ONE
-		_arm_l.rotation = -idle * 0.02
-		_arm_r.rotation = idle * 0.02
+		_arm_l.rotation = 0.34 + idle * 0.02
+		_arm_r.rotation = -0.32 - idle * 0.02
 
 	# 马尾滞后摆动 + 静止时的轻微飘动
 	var ponytail_target := 0.0
