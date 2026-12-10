@@ -286,14 +286,26 @@ func _animate(delta: float, moving: bool) -> void:
 	var swing := sin(_phase)
 	var idle := sin(_time * 2.0)
 
-	# 双腿交替；手臂不做"向外张开"的旋转，改成同向平移 + 轻微上下，
-	# 在正面视角里读作前后摆臂（左右手同向移动，才像交替）
+	# 双腿交替；手臂采用"3/4透视前后摆臂"：前伸略拉长下沉、后收略缩短上抬，
+	# 左右手与对侧腿同步反向交替，旋转幅度压小以消除雨刮器感
 	_leg_l.rotation = swing * 0.42 if moving else 0.0
 	_leg_r.rotation = -swing * 0.42 if moving else 0.0
-	_arm_l.position = ARM_L_POS
-	_arm_r.position = ARM_R_POS
-	_arm_l.rotation = swing * 0.18 if moving else idle * 0.02
-	_arm_r.rotation = swing * 0.18 if moving else idle * 0.02
+	if moving:
+		var l_fwd := -swing
+		var r_fwd := swing
+		_arm_l.position = ARM_L_POS + Vector2(0.0, l_fwd * 6.0)
+		_arm_r.position = ARM_R_POS + Vector2(0.0, r_fwd * 6.0)
+		_arm_l.scale = Vector2(1.0, 1.0 + l_fwd * 0.06)
+		_arm_r.scale = Vector2(1.0, 1.0 + r_fwd * 0.06)
+		_arm_l.rotation = -l_fwd * 0.06
+		_arm_r.rotation = r_fwd * 0.06
+	else:
+		_arm_l.position = ARM_L_POS + Vector2(0.0, idle * 1.5)
+		_arm_r.position = ARM_R_POS + Vector2(0.0, idle * 1.5)
+		_arm_l.scale = Vector2.ONE
+		_arm_r.scale = Vector2.ONE
+		_arm_l.rotation = -idle * 0.02
+		_arm_r.rotation = idle * 0.02
 
 	# 马尾滞后摆动 + 静止时的轻微飘动
 	var ponytail_target := 0.0
@@ -308,6 +320,8 @@ func _animate(delta: float, moving: bool) -> void:
 	var bob := -absf(sin(_phase)) * 2.2 if moving else 0.0
 	_rig.scale.y = SCALE * breath
 	_rig.position.y = bob
+	_back_sprite.position.y = bob
+	_back_sprite.rotation = sin(_phase) * 0.035 if moving else 0.0
 
 	_turn = maxf(0.0, _turn - delta)
 
