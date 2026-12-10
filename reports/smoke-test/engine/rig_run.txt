@@ -9,6 +9,7 @@ RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_03_walk_
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_03_walk_left_1.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_03_walk_left_2.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_03_walk_left_3.png (1280x720)
+RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_03_walk_right.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_04_walk_back.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_05_ysort_behind.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_06_ysort_front.png (1280x720)

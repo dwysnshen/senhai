@@ -14,6 +14,7 @@ extends Node2D
 const GROUND := "res://assets/smoke/gemini/layer_ground.png"
 const RIG_DIR := "res://assets/smoke/rig_hero"
 const HERO_BACK := "res://assets/smoke/gemini_rgba/hero_back_34.png"
+const HERO_SIDE := "res://assets/smoke/tmp3/t2_side.png"
 const MOTH := "res://assets/smoke/gemini_rgba/enemy_moth_34.png"
 
 const HERO_HEIGHT := 140.0
@@ -37,14 +38,15 @@ const ARM_L_OFFSET := Vector2(-30, -28)
 const TORSO_POS := Vector2(-158, -515)
 const HEAD_POS := Vector2(0, -502)
 const HEAD_OFFSET := Vector2(-180, -342)
-const PONYTAIL_ROOT := Vector2(30, -830)
-const PONYTAIL_IMG_OFFSET := Vector2(0, 0)
+const PONYTAIL_ROOT := Vector2(160, -800)
+const PONYTAIL_IMG_OFFSET := Vector2(-45, -55)
 
 var _shot_dir := ""
 var _demo := false
 var _hero: Node2D
 var _rig: Node2D
 var _back_sprite: Sprite2D
+var _side_sprite: Sprite2D
 var _shadow: Sprite2D
 var _leg_l: Node2D
 var _leg_r: Node2D
@@ -115,7 +117,8 @@ func _build_background() -> void:
 	add_child(ground)
 
 
-func _part(part_name: String, pivot: Vector2, image_offset := Vector2.ZERO) -> Node2D:
+func _part(part_name: String, pivot: Vector2, image_offset := Vector2.ZERO,
+		flip := false) -> Node2D:
 	## 建立一个枢轴节点，并在其下挂一张以左上角定位的部件图。
 	var node := Node2D.new()
 	node.name = part_name
@@ -125,6 +128,7 @@ func _part(part_name: String, pivot: Vector2, image_offset := Vector2.ZERO) -> N
 	sprite.texture = load("%s/%s.png" % [RIG_DIR, part_name.to_lower()])
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.centered = false
+	sprite.flip_h = flip
 	sprite.position = image_offset
 	node.add_child(sprite)
 	return node
@@ -149,7 +153,7 @@ func _build_hero() -> void:
 	_hero.add_child(_rig)
 
 	# 叠放：马尾 -> 双腿 -> 躯干 -> 双臂 -> 头（手臂压在躯干上，否则袖子被挡住）
-	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET)
+	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET, true)
 	_rig.add_child(_ponytail)
 
 	_leg_r = _part("Leg_r", LEG_R_POS, LEG_R_OFFSET)
@@ -177,6 +181,17 @@ func _build_hero() -> void:
 	_back_sprite.offset = Vector2(0, -_back_sprite.texture.get_height() * 0.5)
 	_back_sprite.visible = false
 	_hero.add_child(_back_sprite)
+
+	# 临时侧面图（正式侧面骨骼出来前，用它保证"朝行进方向走"）
+	_side_sprite = Sprite2D.new()
+	_side_sprite.name = "SideView"
+	_side_sprite.texture = load(HERO_SIDE)
+	_side_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var side_factor := HERO_HEIGHT / _side_sprite.texture.get_height()
+	_side_sprite.scale = Vector2(side_factor, side_factor)
+	_side_sprite.offset = Vector2(0, -_side_sprite.texture.get_height() * 0.5)
+	_side_sprite.visible = false
+	_hero.add_child(_side_sprite)
 
 	world.add_child(_hero)
 
@@ -256,13 +271,13 @@ func _set_facing(direction: Vector2) -> void:
 
 func _apply_facing(dx: float) -> void:
 	var is_back := _facing == "back"
-	_rig.visible = not is_back
+	var is_side := _facing == "side"
+	_rig.visible = not is_back and not is_side
 	_back_sprite.visible = is_back
-	var mirrored := absf(dx) >= 0.01 and dx < 0.0
-	if _facing == "side":
-		_rig.scale.x = -SCALE if mirrored else SCALE
-	else:
-		_rig.scale.x = SCALE
+	_side_sprite.visible = is_side
+	if is_side:
+		_side_sprite.flip_h = dx < -0.01
+	_rig.scale.x = SCALE
 
 
 func _animate(delta: float, moving: bool) -> void:
@@ -327,6 +342,12 @@ func _run_capture() -> void:
 		await _shot("rig_03_walk_left_%d" % index)
 		await get_tree().create_timer(0.12).timeout
 	Input.action_release("ui_left")
+
+	# 向右走（同一张侧面图，水平翻转后朝右）
+	Input.action_press("ui_right")
+	await get_tree().create_timer(0.45).timeout
+	await _shot("rig_03_walk_right")
+	Input.action_release("ui_right")
 
 	# 向上走（背面）
 	Input.action_press("ui_up")
