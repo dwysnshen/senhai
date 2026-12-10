@@ -1,0 +1,14 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.40 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4060 Ti
+
+SMOKE: 音乐加载成功，长度 60.00 秒，循环点 0.00 秒
+SMOKE: BGM 播放中 = true
+SMOKE: 场景已就绪，窗口 (1280, 720)
+SMOKE: 截图已保存 D:/gemini-data/project/senhai/reports/smoke-test/engine/01_idle.png (1280x720)
+SMOKE: 截图已保存 D:/gemini-data/project/senhai/reports/smoke-test/engine/02_moving.png (1280x720)
+SMOKE: 截图已保存 D:/gemini-data/project/senhai/reports/smoke-test/engine/03_hit_flash.png (1280x720)
+SMOKE: 主角高度 40.0 px，移动距离 120 px，图标 32/64 px 已显示
+SMOKE: 贴图过滤 hero=Nearest(1)（1 = Nearest）
+SMOKE: 验证结束
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
