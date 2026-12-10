@@ -229,6 +229,16 @@ func _build_hud() -> void:
 	hint.z_index = 21
 	add_child(hint)
 
+	# 右下角标记本次运行时间，方便确认截图是新渲染的
+	var stamp := Label.new()
+	var clock := Time.get_time_dict_from_system()
+	stamp.position = Vector2(1080, 688)
+	stamp.text = "build %02d:%02d:%02d" % [clock.hour, clock.minute, clock.second]
+	stamp.add_theme_color_override("font_color", Color(0.561, 0.702, 0.788))
+	stamp.add_theme_font_size_override("font_size", 14)
+	stamp.z_index = 21
+	add_child(stamp)
+
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -276,11 +286,14 @@ func _animate(delta: float, moving: bool) -> void:
 	var swing := sin(_phase)
 	var idle := sin(_time * 2.0)
 
-	# 双腿交替、手臂反摆
+	# 双腿交替；手臂不做"向外张开"的旋转，改成同向平移 + 轻微上下，
+	# 在正面视角里读作前后摆臂（左右手同向移动，才像交替）
 	_leg_l.rotation = swing * 0.42 if moving else 0.0
 	_leg_r.rotation = -swing * 0.42 if moving else 0.0
-	_arm_l.rotation = -swing * 0.32 if moving else idle * 0.02
-	_arm_r.rotation = swing * 0.32 if moving else idle * 0.02
+	_arm_l.position = ARM_L_POS
+	_arm_r.position = ARM_R_POS
+	_arm_l.rotation = swing * 0.18 if moving else idle * 0.02
+	_arm_r.rotation = swing * 0.18 if moving else idle * 0.02
 
 	# 马尾滞后摆动 + 静止时的轻微飘动
 	var ponytail_target := 0.0
