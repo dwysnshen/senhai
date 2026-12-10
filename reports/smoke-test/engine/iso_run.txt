@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.40 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4060 Ti
+
+ISO: 地面 res://assets/smoke/gemini/layer_ground.png，主角 100 px，敌人 70 px
+ISO: Y-Sort=true，窗口 (1280, 720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_01_idle.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_02_walk_back.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_03_walk_side_left.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_04_turn_squash.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_05_ysort_behind.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_06_ysort_front.png (1280x720)
+ISO: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/iso_07_scale_compare.png (1280x720)
+ISO: 截图序列完成（主角 100 px、敌人 70 px、Y-Sort=true）

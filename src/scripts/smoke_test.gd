@@ -18,8 +18,11 @@ extends Node2D
 ##   gemini            —— src/assets/smoke/gemini/ 下 Gemini 网页版出的图（已抠图、缩放）
 
 const BGM_PATH := "D:/gemini-data/project/senhai/reports/smoke-test/bgm_hub_test.ogg"
-const HERO_HEIGHT := 40.0
-const SPEED := 150.0
+const HERO_HEIGHT := 40.0          # 说明书（STYLE 第 6 节）的现行值
+const DEMO_HERO_HEIGHT := 220.0    # 用户按 T1 拼图指定的目标比例
+const BEETLE_RATIO := 96.0 / 220.0
+const MOTH_RATIO := 110.0 / 220.0
+const SPEED := 260.0
 
 var hero_texture := "res://assets/smoke/hero_placeholder.png"
 var beetle_texture := "res://assets/smoke/enemy_beetle_placeholder.png"
@@ -32,8 +35,11 @@ var icon_names: Array[String] = [
 	"icon_droplet_raw", "icon_leaf_raw", "icon_mushroom_raw", "icon_beetle_raw"]
 var asset_label := "占位素材"
 var _hero_height := HERO_HEIGHT
+var _demo := false
 
 var _hero: Sprite2D
+var _beetle: Sprite2D
+var _moth: Sprite2D
 var _hero_scale := Vector2.ONE
 var _velocity := Vector2.ZERO
 var _tilt := 0.0
@@ -77,6 +83,10 @@ func _ready() -> void:
 			_tag = argument.trim_prefix("--tag=")
 		elif argument.begins_with("--hero-height="):
 			_hero_height = argument.trim_prefix("--hero-height=").to_float()
+		elif argument == "--demo":
+			_demo = true
+	if _demo and _hero_height == HERO_HEIGHT:
+		_hero_height = DEMO_HERO_HEIGHT
 	_build_layers()
 	_build_hero()
 	_build_enemies()
@@ -85,6 +95,9 @@ func _ready() -> void:
 	_build_hud()
 	_setup_audio()
 	print("SMOKE: 素材集=%s，窗口 %s" % [asset_label, DisplayServer.window_get_size()])
+	if _demo:
+		print("SMOKE: 演示模式——方向键移动，1/2/3 切换主角 160/220/280 像素，Esc 退出")
+		return
 	_run_capture_sequence()
 
 
@@ -143,25 +156,22 @@ func _build_hero() -> void:
 
 
 func _build_enemies() -> void:
-	var beetle := Sprite2D.new()
-	beetle.name = "EnemyBeetle"
-	beetle.texture = load(beetle_texture)
-	beetle.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	beetle.scale = Vector2(32.0 / beetle.texture.get_width(),
-			32.0 / beetle.texture.get_height())
-	beetle.position = Vector2(420, 330)
-	beetle.z_index = 1
-	add_child(beetle)
+	_beetle = Sprite2D.new()
+	_beetle.name = "EnemyBeetle"
+	_beetle.texture = load(beetle_texture)
+	_beetle.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_beetle.position = Vector2(420, 330)
+	_beetle.z_index = 1
+	add_child(_beetle)
 
-	var moth := Sprite2D.new()
-	moth.name = "EnemyMoth"
-	moth.texture = load(moth_texture)
-	moth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	moth.scale = Vector2(32.0 / moth.texture.get_width(),
-			32.0 / moth.texture.get_height())
-	moth.position = Vector2(860, 470)
-	moth.z_index = 1
-	add_child(moth)
+	_moth = Sprite2D.new()
+	_moth.name = "EnemyMoth"
+	_moth.texture = load(moth_texture)
+	_moth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_moth.position = Vector2(860, 470)
+	_moth.z_index = 1
+	add_child(_moth)
+	_apply_enemy_scale()
 
 
 func _build_icons() -> void:
@@ -277,6 +287,39 @@ func _process(delta: float) -> void:
 	# 受击白闪
 	_flash = max(0.0, _flash - delta * 4.0)
 	_hero.modulate = Color(1, 1, 1).lerp(Color(3, 3, 3), _flash)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	match event.keycode:
+		KEY_ESCAPE:
+			get_tree().quit()
+		KEY_1:
+			_set_hero_height(160.0)
+		KEY_2:
+			_set_hero_height(220.0)
+		KEY_3:
+			_set_hero_height(280.0)
+
+
+func _apply_enemy_scale() -> void:
+	if _beetle:
+		var beetle_height := _hero_height * BEETLE_RATIO
+		_beetle.scale = Vector2(beetle_height / _beetle.texture.get_height(),
+				beetle_height / _beetle.texture.get_height())
+	if _moth:
+		var moth_height := _hero_height * MOTH_RATIO
+		_moth.scale = Vector2(moth_height / _moth.texture.get_height(),
+				moth_height / _moth.texture.get_height())
+
+
+func _set_hero_height(height: float) -> void:
+	_hero_height = height
+	_hero_scale = Vector2(height / _hero.texture.get_height(),
+			height / _hero.texture.get_height())
+	_apply_enemy_scale()
+	print("SMOKE: 主角高度切到 %.0f 像素，敌人按同比例缩放" % height)
 
 
 func _run_capture_sequence() -> void:
