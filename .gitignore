@@ -42,3 +42,6 @@ reports/smoke-test/gemini/t4/layers/light_cut/
 *.tmp
 *.bak
 *.log
+
+# 每次渲染的带时间戳核对目录（避免聊天端按路径缓存旧图）
+reports/smoke-test/engine/verify_*/
