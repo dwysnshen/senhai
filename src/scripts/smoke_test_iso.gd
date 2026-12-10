@@ -14,7 +14,6 @@ extends Node2D
 const GROUND := "res://assets/smoke/gemini/layer_ground.png"
 const RIG_DIR := "res://assets/smoke/rig_hero"
 const HERO_BACK := "res://assets/smoke/gemini_rgba/hero_back_34.png"
-const HERO_SIDE := "res://assets/smoke/tmp3/t2_side.png"
 const MOTH := "res://assets/smoke/gemini_rgba/enemy_moth_34.png"
 
 const HERO_HEIGHT := 140.0
@@ -46,7 +45,6 @@ var _demo := false
 var _hero: Node2D
 var _rig: Node2D
 var _back_sprite: Sprite2D
-var _side_sprite: Sprite2D
 var _shadow: Sprite2D
 var _leg_l: Node2D
 var _leg_r: Node2D
@@ -182,17 +180,6 @@ func _build_hero() -> void:
 	_back_sprite.visible = false
 	_hero.add_child(_back_sprite)
 
-	# 临时侧面图（正式侧面骨骼出来前，用它保证"朝行进方向走"）
-	_side_sprite = Sprite2D.new()
-	_side_sprite.name = "SideView"
-	_side_sprite.texture = load(HERO_SIDE)
-	_side_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var side_factor := HERO_HEIGHT / _side_sprite.texture.get_height()
-	_side_sprite.scale = Vector2(side_factor, side_factor)
-	_side_sprite.offset = Vector2(0, -_side_sprite.texture.get_height() * 0.5)
-	_side_sprite.visible = false
-	_hero.add_child(_side_sprite)
-
 	world.add_child(_hero)
 
 
@@ -271,13 +258,13 @@ func _set_facing(direction: Vector2) -> void:
 
 func _apply_facing(dx: float) -> void:
 	var is_back := _facing == "back"
-	var is_side := _facing == "side"
-	_rig.visible = not is_back and not is_side
+	_rig.visible = not is_back
 	_back_sprite.visible = is_back
-	_side_sprite.visible = is_side
-	if is_side:
-		_side_sprite.flip_h = dx < -0.01
-	_rig.scale.x = SCALE
+	# 横向移动：骨架整体水平镜像（朝左时 scale.x 取负），不做换图
+	if absf(dx) >= 0.01:
+		_rig.scale.x = -SCALE if dx < 0.0 else SCALE
+	else:
+		_rig.scale.x = SCALE
 
 
 func _animate(delta: float, moving: bool) -> void:
