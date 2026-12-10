@@ -44,7 +44,8 @@
 | git 能推送 | 全部 | `git status` |
 | Python 3 和 Pillow | T3 | `python -c "import PIL; print(PIL.__version__)"` |
 | Godot 4 | T7 | 能打开 `src/project.godot` 并按 F5 运行 |
-| ACE-Step 1.5（2B turbo） | T6 | 能生成一段音频 |
+| Gemini 生成的音乐文件（由用户提供） | T6 | 收到据点、战斗、守卫战三段音频 |
+| ACE-Step 1.5（2B turbo，备选） | T6 | 仅在 Gemini 生成的音乐不满意时需要，能生成一段音频 |
 | Gemini 生图 | T1、T2 | 能生成一张测试图 |
 | GPT Image 2.5（中转站） | T1、T2 | 有可用的密钥，能生成一张测试图 |
 
