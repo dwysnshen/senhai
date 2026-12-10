@@ -1,0 +1,16 @@
+== ebur128 loudness ==
+--- bgm_boss_test.ogg
+    I:         -13.7 LUFS
+    LRA:         6.1 LU
+  True peak:
+    Peak:       -0.1 dBFS
+--- bgm_combat_test.ogg
+    I:         -13.4 LUFS
+    LRA:         6.5 LU
+  True peak:
+    Peak:       -0.3 dBFS
+--- bgm_hub_test.ogg
+    I:         -15.4 LUFS
+    LRA:         7.5 LU
+  True peak:
+    Peak:       -1.0 dBFS

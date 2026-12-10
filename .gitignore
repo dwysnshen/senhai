@@ -31,6 +31,10 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
+# ---- 本地工具与权限修复留档（不进仓库）----
+.tools/
+.dsh-acl-repair/
+
 # ---- 临时文件 ----
 *.tmp
 *.bak

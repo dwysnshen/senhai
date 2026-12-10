@@ -1,0 +1,8 @@
+== 环境自检 2026-12-11 01:03:30 ==
+git: git version 2.45.1.windows.1
+python: Python 3.11.5
+Pillow: 10.1.0
+godot: 4.7.2.stable.official.ed1daf0bf
+ffmpeg: ffmpeg version 8.0-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers
+node: v24.12.0
+GPU: MuMu Virtual Display Adapter
