@@ -34,6 +34,9 @@ desktop.ini
 # ---- 本地工具与权限修复留档（不进仓库）----
 .tools/
 .dsh-acl-repair/
+# 冒烟测试的抠图中间产物，可由 process_images.py 重新生成
+reports/smoke-test/gemini/*/cut/
+reports/smoke-test/gemini/t4/layers/light_cut/
 
 # ---- 临时文件 ----
 *.tmp

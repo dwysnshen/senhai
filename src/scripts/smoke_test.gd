@@ -10,19 +10,28 @@ extends Node2D
 ##
 ## 用法：
 ##   Godot_v4.7.2-stable_win64.exe --path src --resolution 1280x720 \
-##       -- --shot-dir="D:/.../reports/smoke-test/engine"
+##       res://scenes/smoke_test.tscn -- \
+##       --shot-dir="D:/.../reports/smoke-test/engine" [--asset-set=gemini] [--tag=gemini_]
+##
+## 素材集：
+##   placeholder（默认）—— src/assets/smoke/ 下手工占位图
+##   gemini            —— src/assets/smoke/gemini/ 下 Gemini 网页版出的图（已抠图、缩放）
 
-const HERO_TEXTURE := "res://assets/smoke/hero_placeholder.png"
-const BEETLE_TEXTURE := "res://assets/smoke/enemy_beetle_placeholder.png"
-const MUSHROOM_TEXTURE := "res://assets/smoke/enemy_mushroom_placeholder.png"
-const GROUND_TEXTURE := "res://assets/smoke/layer_ground.png"
-const EDGE_TEXTURE := "res://assets/smoke/layer_edge.png"
-const LIGHT_TEXTURE := "res://assets/smoke/layer_light.png"
-const ICON_DIR := "res://assets/smoke/icons"
 const BGM_PATH := "D:/gemini-data/project/senhai/reports/smoke-test/bgm_hub_test.ogg"
-
 const HERO_HEIGHT := 40.0
 const SPEED := 150.0
+
+var hero_texture := "res://assets/smoke/hero_placeholder.png"
+var beetle_texture := "res://assets/smoke/enemy_beetle_placeholder.png"
+var moth_texture := "res://assets/smoke/enemy_mushroom_placeholder.png"
+var ground_texture := "res://assets/smoke/layer_ground.png"
+var edge_texture := "res://assets/smoke/layer_edge.png"
+var light_texture := "res://assets/smoke/layer_light.png"
+var icon_dir := "res://assets/smoke/icons"
+var icon_names: Array[String] = [
+	"icon_droplet_raw", "icon_leaf_raw", "icon_mushroom_raw", "icon_beetle_raw"]
+var asset_label := "占位素材"
+var _hero_height := HERO_HEIGHT
 
 var _hero: Sprite2D
 var _hero_scale := Vector2.ONE
@@ -31,7 +40,7 @@ var _tilt := 0.0
 var _flash := 0.0
 var _distance := 0.0
 var _shot_dir := ""
-var _spores: Array[Dictionary] = []
+var _tag := ""
 var _time := 0.0
 
 
@@ -62,6 +71,12 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--shot-dir="):
 			_shot_dir = argument.trim_prefix("--shot-dir=")
+		elif argument == "--asset-set=gemini":
+			_use_gemini_assets()
+		elif argument.begins_with("--tag="):
+			_tag = argument.trim_prefix("--tag=")
+		elif argument.begins_with("--hero-height="):
+			_hero_height = argument.trim_prefix("--hero-height=").to_float()
 	_build_layers()
 	_build_hero()
 	_build_enemies()
@@ -69,59 +84,84 @@ func _ready() -> void:
 	_build_spores()
 	_build_hud()
 	_setup_audio()
-	print("SMOKE: 场景已就绪，窗口 %s" % DisplayServer.window_get_size())
+	print("SMOKE: 素材集=%s，窗口 %s" % [asset_label, DisplayServer.window_get_size()])
 	_run_capture_sequence()
+
+
+func _use_gemini_assets() -> void:
+	asset_label = "Gemini 网页版"
+	hero_texture = "res://assets/smoke/gemini/hero.png"
+	beetle_texture = "res://assets/smoke/gemini/enemy_beetle.png"
+	moth_texture = "res://assets/smoke/gemini/enemy_moth.png"
+	ground_texture = "res://assets/smoke/gemini/layer_ground.png"
+	edge_texture = "res://assets/smoke/gemini/layer_edge.png"
+	light_texture = "res://assets/smoke/gemini/layer_light.png"
+	icon_dir = "res://assets/smoke/gemini/icons"
+	icon_names = ["icon_droplet", "icon_leaf", "icon_mushroom", "icon_spore"]
 
 
 func _build_layers() -> void:
 	var ground := Sprite2D.new()
 	ground.name = "LayerGround"
-	ground.texture = load(GROUND_TEXTURE)
+	ground.texture = load(ground_texture)
 	ground.centered = false
 	ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ground.z_index = 0
 	add_child(ground)
 
 	var edge := Sprite2D.new()
 	edge.name = "LayerEdge"
-	edge.texture = load(EDGE_TEXTURE)
+	edge.texture = load(edge_texture)
 	edge.centered = false
 	edge.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	edge.z_index = 2
 	add_child(edge)
 
 	var light := Sprite2D.new()
 	light.name = "LayerLight"
-	light.texture = load(LIGHT_TEXTURE)
+	light.texture = load(light_texture)
 	light.centered = false
-	light.modulate = Color(1, 1, 1, 0.9)
+	light.modulate = Color(1, 1, 1, 1)
+	light.z_index = 3
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	light.material = additive
 	add_child(light)
 
 
 func _build_hero() -> void:
 	_hero = Sprite2D.new()
 	_hero.name = "Hero"
-	_hero.texture = load(HERO_TEXTURE)
+	_hero.texture = load(hero_texture)
 	_hero.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var scale_factor := HERO_HEIGHT / _hero.texture.get_height()
+	var scale_factor := _hero_height / _hero.texture.get_height()
 	_hero_scale = Vector2(scale_factor, scale_factor)
 	_hero.scale = _hero_scale
 	_hero.position = Vector2(640, 400)
+	_hero.z_index = 1
 	add_child(_hero)
 
 
 func _build_enemies() -> void:
 	var beetle := Sprite2D.new()
 	beetle.name = "EnemyBeetle"
-	beetle.texture = load(BEETLE_TEXTURE)
+	beetle.texture = load(beetle_texture)
 	beetle.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	beetle.scale = Vector2(32.0 / beetle.texture.get_width(),
+			32.0 / beetle.texture.get_height())
 	beetle.position = Vector2(420, 330)
+	beetle.z_index = 1
 	add_child(beetle)
 
-	var mushroom := Sprite2D.new()
-	mushroom.name = "EnemyMushroom"
-	mushroom.texture = load(MUSHROOM_TEXTURE)
-	mushroom.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mushroom.position = Vector2(860, 470)
-	add_child(mushroom)
+	var moth := Sprite2D.new()
+	moth.name = "EnemyMoth"
+	moth.texture = load(moth_texture)
+	moth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	moth.scale = Vector2(32.0 / moth.texture.get_width(),
+			32.0 / moth.texture.get_height())
+	moth.position = Vector2(860, 470)
+	moth.z_index = 1
+	add_child(moth)
 
 
 func _build_icons() -> void:
@@ -133,10 +173,9 @@ func _build_icons() -> void:
 	panel.z_index = 8
 	add_child(panel)
 
-	var names := ["icon_droplet_raw", "icon_leaf_raw", "icon_mushroom_raw", "icon_beetle_raw"]
 	var x := 104.0
-	for icon_name in names:
-		var path := "%s/%s.png" % [ICON_DIR, icon_name]
+	for icon_name in icon_names:
+		var path := "%s/%s.png" % [icon_dir, icon_name]
 		var texture: Texture2D = load(path)
 		for display_size in [32.0, 64.0]:
 			var icon := Sprite2D.new()
@@ -170,7 +209,7 @@ func _build_icons() -> void:
 func _build_spores() -> void:
 	var field := SporeField.new()
 	field.name = "SporeField"
-	field.z_index = 5
+	field.z_index = 4
 	for index in 32:
 		field.spores.append({
 			"pos": Vector2(80 + (index * 383) % 1120, 100 + (index * 239) % 520),
@@ -182,10 +221,18 @@ func _build_spores() -> void:
 
 
 func _build_hud() -> void:
+	var backdrop := ColorRect.new()
+	backdrop.name = "TitleBackdrop"
+	backdrop.position = Vector2(20, 10)
+	backdrop.size = Vector2(900, 40)
+	backdrop.color = Color(0.043, 0.106, 0.169, 0.62)
+	backdrop.z_index = 9
+	add_child(backdrop)
+
 	var title := Label.new()
 	title.name = "Title"
 	title.position = Vector2(32, 18)
-	title.text = "T-000 引擎验证：1280 × 720，方向键移动，代码光点与白闪"
+	title.text = "T-000 引擎验证（%s）：1280 × 720，方向键移动，代码光点与白闪" % asset_label
 	title.add_theme_color_override("font_color", Color(0.918, 0.949, 0.969))
 	title.add_theme_font_size_override("font_size", 20)
 	title.z_index = 9
@@ -248,7 +295,7 @@ func _run_capture_sequence() -> void:
 	await _shot("03_hit_flash")
 
 	print("SMOKE: 主角高度 %.1f px，移动距离 %.0f px，图标 32/64 px 已显示" % [
-		HERO_HEIGHT, _distance])
+		_hero_height, _distance])
 	print("SMOKE: 贴图过滤 hero=%s（1 = Nearest）" % _filter_name(_hero.texture_filter))
 	await get_tree().create_timer(0.3).timeout
 	print("SMOKE: 验证结束")
@@ -272,7 +319,7 @@ func _shot(name: String) -> void:
 		return
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	var path := "%s/%s.png" % [_shot_dir, name]
+	var path := "%s/%s%s.png" % [_shot_dir, _tag, name]
 	var error := image.save_png(path)
 	if error == OK:
 		print("SMOKE: 截图已保存 %s (%dx%d)" % [path, image.get_width(), image.get_height()])
