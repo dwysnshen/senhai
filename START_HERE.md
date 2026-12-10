@@ -2,7 +2,6 @@
 
 > 写给在本机工作的 AI agent：**Gemini 反重力、DeepSeek（DSH）**。你们的角色是本地执行者。读完本文约需 3 分钟，之后就可以开工。
 > 对用户的用法：对本地 agent 说一句"读 `START_HERE.md`，然后按它执行当前任务"。
-> 远程的共同设计者（Gemini 网页版）请读 `GEMINI_START.md`。
 
 ## 1. 你是谁
 

@@ -25,7 +25,7 @@
 | 你是谁 | 先读什么 |
 |---|---|
 | 本地执行者（反重力、DeepSeek）第一次开工 | `START_HERE.md`（本地执行者的开工指南）→ `STATE.md` → `specs/` 里的当前任务 |
-| Gemini 网页版（共同设计者）第一次参与 | `GEMINI_START.md`（共同设计者的开工指南），按其中的清单读完全部文档 |
+| 远程的共同设计者（Gemini 网页版）在对话丢失后需要重新了解项目 | `STATE.md` → `docs/GDD.md` → `docs/STYLE.md` → `docs/COLLABORATION.md` → `docs/decisions/` |
 | 新加入的其他 AI agent | `STATE.md` → `docs/COLLABORATION.md`（AI 分工与交接规则）→ 最近一份 `reports/` 交接日志 |
 | 想了解游戏设计 | `docs/GDD.md` |
 | 要生成美术或音乐 | `docs/STYLE.md` → `prompts/` |
@@ -37,7 +37,6 @@
 senhai/
 ├── README.md              本文件
 ├── START_HERE.md          本地执行者（反重力、DeepSeek）的开工指南
-├── GEMINI_START.md        Gemini 网页版（共同设计者）的开工指南
 ├── STATE.md               项目状态快照，所有 agent 开工必读
 ├── docs/
 │   ├── GDD.md             设计文档
