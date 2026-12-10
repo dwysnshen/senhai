@@ -1,7 +1,7 @@
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 OpenGL API 3.3.0 NVIDIA 621.40 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4060 Ti
 
-RIG: 主角 140 px（部件骨骼），敌人 96 px，比例 0.154
+RIG: 主角 140 px（部件骨骼），敌人 96 px，比例 0.164
 RIG: Y-Sort=true，窗口 (1280, 720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_01_idle.png (1280x720)
 RIG: 截图 D:/gemini-data/project/senhai/reports/smoke-test/engine/rig_02_walk_front.png (1280x720)

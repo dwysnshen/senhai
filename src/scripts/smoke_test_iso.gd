@@ -18,26 +18,27 @@ const MOTH := "res://assets/smoke/gemini_rgba/enemy_moth_34.png"
 
 const HERO_HEIGHT := 140.0
 const ENEMY_HEIGHT := 96.0
-const RIG_HEIGHT := 910.0          # 部件拼装后的原始像素总高（校准值）
+const RIG_HEIGHT := 855.0          # 部件拼装后的原始像素总高（校准值）
 const SCALE := HERO_HEIGHT / RIG_HEIGHT
 const SPEED := 235.0
 const STEP_RATE := 8.5             # 每秒步频
 const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
 
 # 各部件相对脚底（y 向上为负）的挂点，单位是拼装原始像素；
-# 挂点即旋转枢轴（髋 / 肩 / 马尾根部），图片再按 offset 摆到枢轴下。
-const LEG_L_POS := Vector2(-32, -250)
-const LEG_R_POS := Vector2(32, -250)
-const LEG_L_OFFSET := Vector2(-14, 0)
-const LEG_R_OFFSET := Vector2(-6, 0)
-const TORSO_POS := Vector2(-158, -545)
-const HEAD_POS := Vector2(-178, -912)
-const PONYTAIL_ROOT := Vector2(50, -844)
-const PONYTAIL_IMG_OFFSET := Vector2(-20, -40)
-const ARM_L_POS := Vector2(-95, -505)
-const ARM_R_POS := Vector2(95, -505)
-const ARM_L_OFFSET := Vector2(-85, -20)
-const ARM_R_OFFSET := Vector2(-61, -20)
+# 挂点即旋转枢轴（髋 / 肩 / 脖颈 / 马尾根部），图片再按 offset 对齐到枢轴。
+const LEG_R_POS := Vector2(-42, -265)
+const LEG_L_POS := Vector2(42, -265)
+const LEG_R_OFFSET := Vector2(-45, -12)
+const LEG_L_OFFSET := Vector2(-43, -12)
+const ARM_R_POS := Vector2(-74, -472)
+const ARM_L_POS := Vector2(74, -472)
+const ARM_R_OFFSET := Vector2(-105, -28)
+const ARM_L_OFFSET := Vector2(-30, -28)
+const TORSO_POS := Vector2(-158, -515)
+const HEAD_POS := Vector2(0, -502)
+const HEAD_OFFSET := Vector2(-180, -342)
+const PONYTAIL_ROOT := Vector2(30, -830)
+const PONYTAIL_IMG_OFFSET := Vector2(0, 0)
 
 var _shot_dir := ""
 var _demo := false
@@ -147,24 +148,25 @@ func _build_hero() -> void:
 	_rig.scale = Vector2(SCALE, SCALE)
 	_hero.add_child(_rig)
 
-	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
-	_rig.add_child(_leg_l)
+	# 叠放：马尾 -> 双腿 -> 躯干 -> 双臂 -> 头（手臂压在躯干上，否则袖子被挡住）
+	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET)
+	_rig.add_child(_ponytail)
+
 	_leg_r = _part("Leg_r", LEG_R_POS, LEG_R_OFFSET)
 	_rig.add_child(_leg_r)
+	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
+	_rig.add_child(_leg_l)
 
 	var torso := _part("Torso", TORSO_POS)
 	_rig.add_child(torso)
 
-	var head := _part("Head", HEAD_POS)
-	_rig.add_child(head)
-
-	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET)
-	_rig.add_child(_ponytail)
-
-	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
-	_rig.add_child(_arm_l)
 	_arm_r = _part("Arm_r", ARM_R_POS, ARM_R_OFFSET)
 	_rig.add_child(_arm_r)
+	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
+	_rig.add_child(_arm_l)
+
+	var head := _part("Head", HEAD_POS, HEAD_OFFSET)
+	_rig.add_child(head)
 
 	_back_sprite = Sprite2D.new()
 	_back_sprite.name = "BackView"
