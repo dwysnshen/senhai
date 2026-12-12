@@ -21,6 +21,9 @@ const SCALE := HERO_HEIGHT / RIG_HEIGHT
 const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
 const ENTITY_TINT := Color(0.86, 0.91, 0.98, 1.0)
 const STEP_RATE := 8.5
+const BACK_ENTER_THRESHOLD := -0.42
+const BACK_EXIT_THRESHOLD := -0.28
+const TURN_SQUASH_START := 0.76
 const DASH_DISTANCE := 120.0
 const DASH_TIME := 0.15
 const DASH_IFRAME := 0.2
@@ -94,6 +97,8 @@ var _leg_r_sprite: Sprite2D
 var _leg_r_front_tex: Texture2D
 var _leg_r_back_tex: Texture2D
 var _facing_back := false
+var _mirror_sign := 1.0
+var _turn_squash := 1.0
 var _dash_bar: DashBar
 var shots_fired := 0
 var dashes_used := 0
@@ -315,8 +320,13 @@ func _swap_part(sprite: Sprite2D, front_tex: Texture2D, back_tex: Texture2D,
 
 
 func _update_facing(aim: Vector2) -> void:
-	_rig.scale.x = -SCALE if aim.x > 0.0 else SCALE
-	_facing_back = (_head_back_tex != null and aim.y < -0.35)
+	_mirror_sign = -1.0 if aim.x > 0.0 else 1.0
+	var should_face_back := aim.y < (BACK_EXIT_THRESHOLD if _facing_back else BACK_ENTER_THRESHOLD)
+	if _head_back_tex == null:
+		should_face_back = false
+	if should_face_back != _facing_back:
+		_facing_back = should_face_back
+		_turn_squash = TURN_SQUASH_START
 	_swap_part(_head_sprite, _head_front_tex, _head_back_tex, HEAD_OFFSET, BACK_HEAD_OFFSET, _facing_back)
 	_swap_part(_torso_sprite, _torso_front_tex, _torso_back_tex, Vector2.ZERO, Vector2.ZERO, _facing_back)
 	_swap_part(_arm_l_sprite, _arm_l_front_tex, _arm_l_back_tex, ARM_L_OFFSET, BACK_ARM_L_OFFSET, _facing_back)
@@ -381,6 +391,8 @@ func _animate(delta: float) -> void:
 
 	var breath := 1.0 + sin(_time * 2.2) * 0.012
 	var bob := -absf(sin(_phase)) * 2.2 if active else 0.0
+	_turn_squash = lerpf(_turn_squash, 1.0, 1.0 - exp(-delta * 18.0))
+	_rig.scale.x = SCALE * _mirror_sign * _turn_squash
 	_rig.scale.y = SCALE * breath
 	_rig.position.y = bob
 
