@@ -1,0 +1,27 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.40 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4060 Ti
+
+STAGE-A: seed=20261213
+STAGE-A: 截图 D:/gemini-data/project/senhai/reports/stage-a/a1_idle.png (1280x720)
+ERROR: Function blocked during in/out signal. Use set_deferred("monitoring", true/false).
+   at: set_monitoring (scene/2d/physics/area_2d.cpp:429)
+   GDScript backtrace (most recent call first):
+       [0] _on_hit (res://scripts/projectile.gd:36)
+DUMMY: 受到 10 伤害，剩余 30
+ERROR: Function blocked during in/out signal. Use set_deferred("monitoring", true/false).
+   at: set_monitoring (scene/2d/physics/area_2d.cpp:429)
+   GDScript backtrace (most recent call first):
+       [0] _on_hit (res://scripts/projectile.gd:36)
+DUMMY: 受到 10 伤害，剩余 20
+STAGE-A: 截图 D:/gemini-data/project/senhai/reports/stage-a/a2_fire.png (1280x720)
+ERROR: Function blocked during in/out signal. Use set_deferred("monitoring", true/false).
+   at: set_monitoring (scene/2d/physics/area_2d.cpp:429)
+   GDScript backtrace (most recent call first):
+       [0] _on_hit (res://scripts/projectile.gd:36)
+DUMMY: 受到 10 伤害，剩余 10
+STAGE-A: 截图 D:/gemini-data/project/senhai/reports/stage-a/a3_move_aim.png (1280x720)
+STAGE-A: 截图 D:/gemini-data/project/senhai/reports/stage-a/a4_dash.png (1280x720)
+STAGE-A: 冲刺位移 122.9 px（目标 120）
+STAGE-A: 截图 D:/gemini-data/project/senhai/reports/stage-a/a5_settle.png (1280x720)
+STAGE-A: 射击 5 发，冲刺 1 次，右侧靶剩余 HP 10，主角位置 (811.329712, 330.172455)
+STAGE-A: 运行正常

@@ -10,6 +10,12 @@ config/description="以撒式俯视角肉鸽地牢，带增量式的局外成长
 config/version="0.0.1"
 run/main_scene="res://scenes/main.tscn"
 
+[autoload]
+
+RunRNG="*res://scripts/core/run_rng.gd"
+RunState="*res://scripts/core/run_state.gd"
+InputRouter="*res://scripts/core/input_router.gd"
+
 [display]
 
 window/size/viewport_width=1280
