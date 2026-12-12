@@ -33,6 +33,29 @@ func _on_hit(other: Node) -> void:
 		return
 	if other.has_method("take_damage"):
 		_used = true
-		monitoring = false
+		set_deferred("monitoring", false)
+		var spark := HitSpark.new()
+		spark.global_position = global_position
+		get_tree().current_scene.add_child(spark)
+		Sfx.play("hit", -13.0)
 		other.take_damage(damage)
 		queue_free()
+
+
+class HitSpark extends Node2D:
+	var _t := 0.14
+
+	func _ready() -> void:
+		z_index = 4
+
+	func _process(delta: float) -> void:
+		_t -= delta
+		if _t <= 0.0:
+			queue_free()
+		else:
+			queue_redraw()
+
+	func _draw() -> void:
+		var a := clampf(_t / 0.14, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, 12.0 * (1.2 - a * 0.5), Color(0.498, 0.890, 0.878, 0.45 * a))
+		draw_circle(Vector2.ZERO, 4.5 * a, Color(0.95, 1.0, 1.0, 0.9 * a))

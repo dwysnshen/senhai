@@ -6,6 +6,7 @@ extends Node
 ## 测试模式（testing）可以注入输入，方便自动截图验证。
 
 signal dash_requested
+signal use_requested
 
 const DASH_KEYS := [KEY_SPACE]
 
@@ -13,6 +14,7 @@ var move := Vector2.ZERO
 var aim_world := Vector2.ZERO
 var fire := false
 var dash_pressed := false
+var use_pressed := false
 
 # 测试注入
 var testing := false
@@ -21,6 +23,7 @@ var test_aim := Vector2.ZERO
 var test_fire := false
 var _test_dash_pending := false
 var _dash_held := false
+var _use_held := false
 
 
 func _process(_delta: float) -> void:
@@ -56,6 +59,12 @@ func _process(_delta: float) -> void:
 	_dash_held = dash_now
 	if dash_pressed:
 		dash_requested.emit()
+
+	var use_now := Input.is_key_pressed(KEY_E)
+	use_pressed = use_now and not _use_held
+	_use_held = use_now
+	if use_pressed:
+		use_requested.emit()
 
 
 func request_test_dash() -> void:

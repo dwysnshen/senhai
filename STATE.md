@@ -1,7 +1,7 @@
 # 项目状态快照
 
 > 所有 agent 开工前必读。每轮工作结束时更新本文件。
-> 最近更新：2026-12-13 01:35
+> 最近更新：2026-12-13 03:28
 
 本文件记录项目当前的现状。凡是改变了项目状态的操作，都要在这里留下一笔，包括：改动设计文档、做出或修改决定、完成一项任务、发现新的风险、待用户决定的事项。写法是一句话加上指向详细文件的路径；过程的细节写在 `reports/` 的交接日志里，不写进本文件。本文件要保持在一刻钟能读完的长度。
 
@@ -9,6 +9,19 @@
 
 每一行是一项操作，格式为"日期 时间（北京时间）谁：改了什么，为什么，详见哪个文件"。最新的写在最上面。
 
+- 2026-12-13 03:28 Gemini（网页版）：更新 `docs/COLLABORATION.md` 与 `STATE.md`——登记 **GPT 6.3 Astra**（原版 Astra 上位最新模型，高能力且低档位比 DS 更便宜），并记录当前待跟进的背面微调项（已解决白边；待优化背面裙色微差、背面略似正面的版型感、正背面切换生硬问题）供推送 GitHub 后交由 GPT 6.3 Astra 接手。
+- 2026-12-13 03:22 Gemini（网页版）：按原生透明通道 PNG 规范重制并切分 3/4 斜后方 6 部位（`src/assets/smoke/rig_hero/*_back.png`），同步更新 `src/scripts/hero.gd` 背面独立枢纽与双侧 3/4 镜像，彻底消除白边。
+- 2026-12-13 02:48 Gemini（网页版）：微调 `hero.gd` 背面头部偏移（`HEAD_OFFSET.y + 52`）与马尾挂点（`(-12, -205)`），消除脖子断层。
+- 2026-12-13 02:41 Gemini（网页版）：按实机视频反馈重做背面走路动画——废除静态 `hero_back_34.png` 拼接，生成与 7 部件画风完全一致的 Q 版背面头部 `src/assets/smoke/rig_hero/head_back.png`；向上瞄准（`aim.y < -0.35`）时直接复用同一套 7 部件骨骼切换后脑勺与前置马尾，实现与正面完全一致的双腿迈步、摆臂与马尾飘动。
+- 2026-12-13 02:38 Gemini（网页版）：完成 3 项体验升级：① 新增 Autoload `PauseMenu`（`src/scripts/core/pause_menu.gd`，按 `ESC` 暂停并支持背景音乐/游戏音效音量滑块持久化至 `savedata/save.json`、全屏切换、按键提示、重开、回灯下、退出）；② `hero.gd` 背面升级为 `_back_rig` 真双腿迈步+摆臂骨骼动画（裁剪 `hero_back_34.png` 上半身接 `rig_hero` 四肢）；③ 所有 `play_*.bat` 加入 `Unblock-File` 自动解除 Windows 下载安全锁定。
+- 2026-12-13 02:27 Gemini（网页版）：完成 4 项全面打磨：① 新增脚底冲刺 CD 进度条（`DashBar`）；② 新增程序化短音效 Autoload `Sfx`（`src/scripts/core/sfx.gd`，覆盖射击/命中/受击/冲刺/孢子/回血/遗物）；③ 补齐 4 个遗物专属 256×256 原生透明图标（蒲公英/风铃草/树皮/萤石）并在 `RelicDB` 加磁盘兜底加载；④ 优化 `hero.gd` 背面步态（随鼠标向上瞄准 `aim.y < -0.35` 切换 `hero_back_34.png` 并带步态起伏与左右摆动）。
+- 2026-12-13 02:18 Gemini（网页版）：完成手感与视觉打磨：① 将传送门 `_door_visual.z_index` 降至 `-1` 并内移至石砖地面内侧，彻底解决角色被传送点遮挡的问题；② 柔化 `hero.gd` 受击微光核心（去硬圈改双层呼吸柔光）、收紧左右墙体碰撞并加冲刺青色粒子；③ 为 `projectile.gd` 增加命中光点火花，为 `stage_c_test.gd` 增加拾取遗物浮动提示。
+- 2026-12-13 02:11 Gemini（网页版）：按用户验收优化两项：① `SaveState` 存档改存游戏目录下 `savedata/save.json`，新增 `clean_old_c_save.bat` 清理 C 盘旧目录；② 新增 Autoload `CheatMenu`（`src/scripts/core/cheat_menu.gd`），按 `=` 键唤出/关闭，支持移速+10%、攻击+10%、孢子+100 及各自重置。
+- 2026-12-13 02:04 Gemini（网页版）：完成 **v0.1 垂直切片阶段 D（据点「灯下」与局外存档）**：① 新增 Autoload `SaveState`（`src/scripts/core/save_state.gd`，持久化 `user://save.json`）；② 新增据点 `src/scenes/hub.tscn` 与 `src/scripts/hub.gd`（光/步/根 10/16 孢子升级、森海之灯、`bgm_hub_test.ogg`、进入第 1 层光门）；③ `RunState.reset_run()` 开局自动应用永久升级，`stage_c_test.gd` 胜负自动结算孢子并支持回到「灯下」；④ 新增 `play_v01.bat` 并设 `hub.tscn` 为主场景。
+- 2026-12-13 01:46 Gemini（网页版）：完成 **v0.1 垂直切片阶段 C（8 房间地牢与遗物/消耗品）**：① 新增 `dungeon_gen.gd`（`RunRNG` 种子生成 1 起点+5 战斗+1 宝箱+1 守卫 8 房间，起点与守卫不相邻，前两战斗房仅刷小怪）；② 新增 `relic_db.gd`（6 个遗物全接入 `RunState`）与 `potion_pickup.gd`（`晨露瓶` 按 `E` 回 2 血）；③ 新增 `stage_c.tscn`、`stage_c_test.gd`（清房开门切换、右上角小地图、宝箱房遗物三选一弹窗）及 `play_stage_c.bat`。
+- 2026-12-13 01:44 Gemini（网页版）：完成阶段 B 战斗修复（`hero.gd` 补齐 `"hero"` 分组、受击红白闪+火花+震屏、统一 `y=-28` 10px 受击核心与 `Image.load_from_file` 贴图兜底）。用户实测通过，并记录待后续打磨项：**受击核心微光锚点方向正确，但目前视觉上略显出戏显眼，后续弱化透明度或改为更柔和的光晕**。开始推进阶段 C。
+- 2026-12-13 01:38 Gemini（网页版）：完成 **v0.1 垂直切片阶段 B（战斗循环与敌人）** 全部代码与原生透明底新怪物素材：① 生成并裁剪 `enemy_beetle_34.png`、`enemy_sprout_34.png`、`enemy_mushroom_34.png`、`boss_guard_34.png`（`src/assets/smoke/gemini_rgba/`）；② 编写 `enemy.gd`（0.5s 出生提示、受击白闪/击退、死亡爆散、4 种 AI）、`enemy_bullet.gd`、`spore_pickup.gd`、`death_burst.gd` 及可玩战斗场景 `src/scenes/stage_b.tscn`（3 波战斗 + 第 1 层守卫 Boss + 血条/孢子 HUD + BGM）；③ 新增 Windows 一键试玩脚本 `play_stage_b.bat`。
+- 2026-12-13 01:30 Gemini（网页版）：为节省本地 API 开销，本周改为 **Gemini 云端直接写代码打包 + 用户本地双击试玩** 模式；顺手修复阶段 A 两处 bug：① `src/scripts/hero.gd` 瞄准朝向正负号写反（`aim.x > 0` 时翻转）；② `src/scripts/projectile.gd` 命中时改用 `set_deferred("monitoring", false)` 消除 Godot 信号期报错；新增 Windows 一键试玩脚本 `play_stage_a.bat`。
 - 2026-12-13 01:35 DeepSeek（本地执行者）：完成垂直切片 v0.1 **阶段 A（核心骨架与可操控主角）**。新建 `RunRNG` / `RunState` / `InputRouter` 三个 Autoload（ARCH-008 三条约定）；把 `smoke_test_iso.gd` 的主角抽成可复用 `src/scenes/hero.tscn`（7 部件骨骼、融色、接触影全部沿用校准值）；实现 WASD 移动、鼠标瞄准、左键 4 发/秒光弹（480 px/s、10 伤害）、空格/右键冲刺（实测位移 122.9px / 120 目标）。验证场景 `src/scenes/stage_a.tscn`，seed 20261213，截图在 `reports/stage-a/`，详见 `reports/2026-12-13_垂直切片阶段A.md`。
 - 2026-12-13 01:10 Gemini（网页版）：① 已在 `src/scripts/smoke_test_iso.gd` 完成上轮留下的 2 项打磨（将 `Ponytail` 挂到 `Head` 下并收紧至后脑勺 `Vector2(85, -245)`、为实体加上 `ENTITY_TINT` 冷调环境融色）；② 已编写纯代码执行版《v0.1 垂直切片任务说明书》（`specs/垂直切片_v0.1.md`），含 ADR-008 三条代码约定、完整数值与分阶段里程碑，本周由 Gemini 包办美术/文档/坐标，DS 仅负责按说明书写 GDScript 与跑 Godot 验证。
 - 2026-12-11 02:47 Gemini（网页版）：用户实测去耸肩前后摆臂版（`83c02b2`）确认**《失落城堡》式 7 部件动作方向已对**，今日收工。记录 2 项下轮打磨问题：① **马尾未紧跟头部**（需将 `Ponytail` 挂到 `Head` 节点下并调低/贴合后脑勺）；② **人物与地面光照略显分层**（薇尔偏日光亮白，暗蓝石砖地面偏冷暗，后续在引擎侧给实机角色加微弱冷调环境 `modulate` 或轻微地面边缘光融色）。
@@ -36,7 +49,7 @@
 
 ## 当前阶段
 
-垂直切片进行中：阶段 A（核心骨架与可操控主角）已完成，主角可移动/瞄准/射击/冲刺；阶段 B（3 种小怪 + 守卫 AI）待开始。
+垂直切片进行中：阶段 A、阶段 B 已完成并实测通过；**v0.1 垂直切片（阶段 A/B/C/D）全部代码已贯通**（灯下 → 第 1 层 8 房间 → 守卫战/死亡结算 → 回灯下永久升级 → 下一局生效），待用户全流程实测验收。
 
 ## 已完成
 
@@ -72,11 +85,9 @@
 
 ## 下一步
 
-1. 进入阶段 B：3 种小怪（荧甲虫/幼苗虫/孢子菌）+ 第 1 层守卫 AI、0.5s 出生提示、弹幕碰撞、受击白闪/击退、死亡爆散与孢子拾取。
-2. 用户试玩 `src/scenes/stage_a.tscn` 手动模式，确认移速/射速/冲刺手感。
-3. 阶段 C：带种子的 8 房间地图、清房开门、宝箱遗物、消耗品 `E`。
-4. 阶段 D：据点「灯下」升级界面与 `user://save.json` 存档。
-5. 遗留打磨：马尾分段、背面步态、物品与敌人素材补齐。
+1. 推送当前 v0.1 全量成果至 GitHub。
+2. 交由 **GPT 6.3 Astra**（低档位即可）跟进打磨主角背面表现：消除背面与正面裙色的细微色差、进一步区分背面衣领/背部轮廓以免看起来偏像正面、平滑正背面切换过渡（可加过渡缓冲或中间态）。
+3. 后续内容扩展：第 2 层房间与敌人、守卫/小怪动画打磨、更多遗物与主线伏笔事件。
 
 ## 风险
 
