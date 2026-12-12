@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
 set "GODOT_EXE="
-if exist "D:\Temp\godotbin\Godot_v4.7.2-stable_win64.exe" set "GODOT_EXE=D:\Temp\godotbin\Godot_v4.7.2-stable_win64.exe"
+if exist "D:\Tools\Godot-4.7.2\Godot_v4.7.2-stable_win64.exe" set "GODOT_EXE=D:\Tools\Godot-4.7.2\Godot_v4.7.2-stable_win64.exe"
 if not defined GODOT_EXE (
-  for /f "delims=" %%F in ('dir /b /s "D:\Temp\godotbin\Godot*.exe" 2^>nul') do (
+  for /f "delims=" %%F in ('dir /b /s "D:\Tools\Godot-4.7.2\Godot*.exe" 2^>nul') do (
     set "GODOT_EXE=%%F"
     goto :found
   )
