@@ -23,6 +23,7 @@ const SCALE := HERO_HEIGHT / RIG_HEIGHT
 const SPEED := 235.0
 const STEP_RATE := 8.5             # 每秒步频
 const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
+const ENTITY_TINT := Color(0.86, 0.91, 0.98, 1.0) # 微弱冷调环境融色，融入暗色石砖地面
 
 # 各部件相对脚底（y 向上为负）的挂点，单位是拼装原始像素；
 # 挂点即旋转枢轴（髋 / 肩 / 脖颈 / 马尾根部），图片再按 offset 对齐到枢轴。
@@ -37,8 +38,8 @@ const ARM_L_OFFSET := Vector2(-30, -28)
 const TORSO_POS := Vector2(-158, -515)
 const HEAD_POS := Vector2(0, -502)
 const HEAD_OFFSET := Vector2(-180, -342)
-const PONYTAIL_ROOT := Vector2(160, -800)
-const PONYTAIL_IMG_OFFSET := Vector2(-45, -55)
+const PONYTAIL_ROOT := Vector2(85, -245)      # 相对 Head 节点的后脑勺挂点
+const PONYTAIL_IMG_OFFSET := Vector2(-46, -48)
 
 var _shot_dir := ""
 var _demo := false
@@ -50,6 +51,7 @@ var _leg_l: Node2D
 var _leg_r: Node2D
 var _arm_l: Node2D
 var _arm_r: Node2D
+var _head: Node2D
 var _ponytail: Node2D
 var _facing := "front"
 var _phase := 0.0
@@ -148,12 +150,10 @@ func _build_hero() -> void:
 	_rig = Node2D.new()
 	_rig.name = "Rig"
 	_rig.scale = Vector2(SCALE, SCALE)
+	_rig.modulate = ENTITY_TINT
 	_hero.add_child(_rig)
 
-	# 叠放：马尾 -> 双腿 -> 躯干 -> 双臂 -> 头（手臂压在躯干上，否则袖子被挡住）
-	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET, true)
-	_rig.add_child(_ponytail)
-
+	# 叠放：双腿 -> 远侧臂 -> 躯干 -> 近侧臂 -> 头（马尾挂在 Head 下且 z_index=-1，紧跟头部并落在脑后）
 	_leg_r = _part("Leg_r", LEG_R_POS, LEG_R_OFFSET)
 	_rig.add_child(_leg_r)
 	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
@@ -169,8 +169,12 @@ func _build_hero() -> void:
 	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
 	_rig.add_child(_arm_l)
 
-	var head := _part("Head", HEAD_POS, HEAD_OFFSET)
-	_rig.add_child(head)
+	_head = _part("Head", HEAD_POS, HEAD_OFFSET)
+	_rig.add_child(_head)
+
+	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET, true)
+	_ponytail.z_index = -1
+	_head.add_child(_ponytail)
 
 	_back_sprite = Sprite2D.new()
 	_back_sprite.name = "BackView"
@@ -179,6 +183,7 @@ func _build_hero() -> void:
 	var factor := HERO_HEIGHT / _back_sprite.texture.get_height()
 	_back_sprite.scale = Vector2(factor, factor)
 	_back_sprite.offset = Vector2(0, -_back_sprite.texture.get_height() * 0.5)
+	_back_sprite.modulate = ENTITY_TINT
 	_back_sprite.visible = false
 	_hero.add_child(_back_sprite)
 
@@ -201,6 +206,7 @@ func _build_moth() -> void:
 	var factor := ENEMY_HEIGHT / body.texture.get_height()
 	body.scale = Vector2(factor, factor)
 	body.offset = Vector2(0, -body.texture.get_height() * 0.5)
+	body.modulate = ENTITY_TINT
 	_moth.add_child(body)
 	_moth.set_meta("body", body)
 
@@ -308,6 +314,7 @@ func _animate(delta: float, moving: bool) -> void:
 		ponytail_target = sin(_phase - 0.9) * 0.12
 	else:
 		ponytail_target = idle * 0.03
+	_head.rotation = sin(_phase) * 0.03 if moving else idle * 0.015
 	_ponytail.rotation = lerpf(_ponytail.rotation, ponytail_target, minf(1.0, delta * 10.0))
 
 	# 躯干呼吸 + 步态上下起伏（作用在整条骨架上）
