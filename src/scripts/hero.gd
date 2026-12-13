@@ -103,7 +103,7 @@ func _build() -> void:
 	_rig.add_child(_arm_l)
 	_weapon_pivot = Node2D.new()
 	_weapon_pivot.name = "WeaponGrip"
-	_weapon_pivot.position = Vector2(0.0, 170.0)
+	_weapon_pivot.position = Vector2(82.0, 150.0)
 	_weapon_pivot.z_index = 1
 	_arm_l.add_child(_weapon_pivot)
 	_weapon_sprite = Sprite2D.new()
@@ -482,16 +482,16 @@ func _refresh_weapon_visual() -> void:
 	_weapon_pivot.rotation = 0.0
 	if _cur_weapon_id == "tree_cannon":
 		_weapon_sprite.scale = Vector2(1.02, 1.02)
-		_weapon_sprite.offset = Vector2(-85.0, -92.0)
+		_weapon_sprite.offset = Vector2(-84.0, -62.0)
 	elif _cur_weapon_id == "azure_bell":
 		_weapon_sprite.scale = Vector2(0.88, 0.88)
-		_weapon_sprite.offset = Vector2(2.0, -83.0)
+		_weapon_sprite.offset = Vector2(0.0, -62.0)
 	elif _cur_weapon_id == "forest_blade":
 		_weapon_sprite.scale = Vector2(1.18, 1.18)
-		_weapon_sprite.offset = Vector2(-76.0, -96.0)
+		_weapon_sprite.offset = Vector2(-76.0, -80.0)
 	else:
 		_weapon_sprite.scale = Vector2(0.98, 0.98)
-		_weapon_sprite.offset = Vector2(2.0, -90.0)
+		_weapon_sprite.offset = Vector2(2.0, -82.0)
 
 
 func _fire_thorn_ring() -> void:

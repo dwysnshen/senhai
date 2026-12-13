@@ -65,7 +65,7 @@ func _frames(count: int) -> void:
 
 func _save_frame(name: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://../reports/weapon_visual")
+	var dir := ProjectSettings.globalize_path("res://../reports/weapon_visual_repair")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var image := root.get_texture().get_image()
 	var err := image.save_png("%s/%s.png" % [dir, name])
