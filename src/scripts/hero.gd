@@ -103,8 +103,8 @@ func _build() -> void:
 	_rig.add_child(_arm_l)
 	_weapon_pivot = Node2D.new()
 	_weapon_pivot.name = "WeaponGrip"
-	_weapon_pivot.position = Vector2(16.0, 136.0)
-	_weapon_pivot.z_index = -1
+	_weapon_pivot.position = Vector2(0.0, 170.0)
+	_weapon_pivot.z_index = 1
 	_arm_l.add_child(_weapon_pivot)
 	_weapon_sprite = Sprite2D.new()
 	_weapon_sprite.name = "HeldWeapon"
@@ -307,7 +307,7 @@ func _try_shoot(aim: Vector2) -> void:
 	_atk_anim_left = _atk_anim_dur
 	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.3 if wid == "tree_cannon" else 1.0)
 
-	var count: int = 1 + int(RunState.extra_shots())
+	var count: int = 1 + RunState.extra_projectiles
 	var spread := 0.16 if count > 1 else 0.0
 	var b_rad: float = float(wcfg.get("radius", 5.6))
 
@@ -482,20 +482,16 @@ func _refresh_weapon_visual() -> void:
 	_weapon_pivot.rotation = 0.0
 	if _cur_weapon_id == "tree_cannon":
 		_weapon_sprite.scale = Vector2(1.02, 1.02)
-		_weapon_sprite.offset = Vector2(-65.0, -75.0)
-		_weapon_pivot.rotation = -0.10
+		_weapon_sprite.offset = Vector2(-85.0, -92.0)
 	elif _cur_weapon_id == "azure_bell":
 		_weapon_sprite.scale = Vector2(0.88, 0.88)
-		_weapon_sprite.offset = Vector2(0.0, -90.0)
-		_weapon_pivot.rotation = -0.25
+		_weapon_sprite.offset = Vector2(2.0, -83.0)
 	elif _cur_weapon_id == "forest_blade":
 		_weapon_sprite.scale = Vector2(1.18, 1.18)
-		_weapon_sprite.offset = Vector2(-75.0, -80.0)
-		_weapon_pivot.rotation = -0.35
+		_weapon_sprite.offset = Vector2(-76.0, -96.0)
 	else:
 		_weapon_sprite.scale = Vector2(0.98, 0.98)
-		_weapon_sprite.offset = Vector2(-55.0, -95.0)
-		_weapon_pivot.rotation = -0.35
+		_weapon_sprite.offset = Vector2(2.0, -90.0)
 
 
 func _fire_thorn_ring() -> void:
