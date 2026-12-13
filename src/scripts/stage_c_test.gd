@@ -33,7 +33,10 @@ const DOOR_META := {
 	"spores": {"title": "● 孢子+", "color": Color(0.38, 0.88, 0.68)},
 	"rest": {"title": "✚ 休整", "color": Color(0.56, 0.94, 0.56)},
 	"elite": {"title": "★ 精英", "color": Color(0.95, 0.68, 0.28)},
+	"shop": {"title": "◈ 商人", "color": Color(0.98, 0.84, 0.36)},
+	"event": {"title": "✧ 奇遇", "color": Color(0.76, 0.62, 0.98)},
 	"boss": {"title": "☠ 守卫", "color": Color(0.92, 0.34, 0.44)},
+	"next_floor": {"title": "✦ 第 2 层", "color": Color(0.35, 0.92, 0.96)},
 }
 
 const LAYER_POOLS := {
@@ -54,7 +57,9 @@ const LAYER_POOLS := {
 }
 
 var _layer_pool := "forgotten_road"
+var _floor_num := 1
 var _depth := 1
+var _boss_name := "第 1 层守卫 · 古树石傀儡"
 var _layout := 0
 var _room_type := "start"
 var _room_cleared := false
@@ -102,12 +107,26 @@ var _resonance_label: Label
 var _modal_title: Label
 var _boss_bar_bg: ColorRect
 var _boss_bar_fill: ColorRect
+var _boss_phase_tick: ColorRect
 var _boss_label: Label
+var _story_idx := 0
 var _banner: Label
 var _toast: Label
 var _toast_left := 0.0
+var _faction_pills: Dictionary = {}
+var _relic_strip: HBoxContainer
+var _res_banner: ColorRect
+var _res_banner_lbl: Label
+var _res_banner_left := 0.0
+var _end_stats_lbl: Label
+var _end_build_lbl: Label
 var _end_panel: Control
 var _relic_modal: Control
+var _event_modal: Control
+var _event_title: Label
+var _event_btns: Array[Button] = []
+var _event_mode := ""
+var _shop_offers: Array[Dictionary] = []
 var _relic_cards: Array[Button] = []
 
 
@@ -234,9 +253,51 @@ func _build_hud() -> void:
 	_potion_label = _make_label(hud, Vector2(335, 20), 17, Color(0.32, 0.88, 0.72))
 	_room_label = _make_label(hud, Vector2(495, 20), 17, Color(0.910, 0.635, 0.294))
 
-	_relic_label = _make_label(hud, Vector2(24, 56), 14, Color(0.75, 0.86, 0.94))
-	_resonance_label = _make_label(hud, Vector2(24, 78), 14, Color(0.95, 0.85, 0.55))
-	_skill_label = _make_label(hud, Vector2(24, 100), 14, Color(0.55, 0.94, 0.90))
+	_skill_label = _make_label(hud, Vector2(24, 56), 14, Color(0.55, 0.94, 0.90))
+	# 4 派系共鸣亮灯胶囊条
+	var fac_row := HBoxContainer.new()
+	fac_row.position = Vector2(22, 78)
+	fac_row.add_theme_constant_override("separation", 8)
+	hud.add_child(fac_row)
+	for fid in ["gold", "aqua", "thorn", "void"]:
+		var fcfg: Dictionary = RelicDB.FACTIONS[fid]
+		var pill := ColorRect.new()
+		pill.custom_minimum_size = Vector2(108, 22)
+		pill.color = Color(0.05, 0.11, 0.17, 0.82)
+		fac_row.add_child(pill)
+		var lbl := Label.new()
+		lbl.position = Vector2(6, 2)
+		lbl.size = Vector2(96, 18)
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", fcfg["color"])
+		pill.add_child(lbl)
+		_faction_pills[fid] = {"bg": pill, "lbl": lbl, "color": fcfg["color"], "name": fcfg["name"]}
+
+	# 已持有遗物图标栏
+	_relic_strip = HBoxContainer.new()
+	_relic_strip.position = Vector2(22, 104)
+	_relic_strip.add_theme_constant_override("separation", 6)
+	hud.add_child(_relic_strip)
+
+	_relic_label = _make_label(hud, Vector2(24, 134), 12, Color(0.75, 0.86, 0.94))
+	_relic_label.visible = false
+	_resonance_label = _make_label(hud, Vector2(24, 150), 12, Color(0.95, 0.85, 0.55))
+	_resonance_label.visible = false
+
+	# 共鸣/融合技激活横幅
+	_res_banner = ColorRect.new()
+	_res_banner.position = Vector2(290, 136)
+	_res_banner.size = Vector2(700, 38)
+	_res_banner.color = Color(0.06, 0.14, 0.22, 0.92)
+	_res_banner.visible = false
+	hud.add_child(_res_banner)
+	_res_banner_lbl = Label.new()
+	_res_banner_lbl.position = Vector2(12, 6)
+	_res_banner_lbl.size = Vector2(676, 26)
+	_res_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_res_banner_lbl.add_theme_font_size_override("font_size", 16)
+	_res_banner_lbl.add_theme_color_override("font_color", Color(0.99, 0.90, 0.48))
+	_res_banner.add_child(_res_banner_lbl)
 	_pool_label = _make_label(hud, Vector2(1010, 62), 14, Color(0.66, 0.90, 0.92))
 
 	_progress_bar = FloorProgressBar.new()
@@ -244,21 +305,30 @@ func _build_hud() -> void:
 	hud.add_child(_progress_bar)
 
 	_boss_bar_bg = ColorRect.new()
-	_boss_bar_bg.position = Vector2(440, 62)
-	_boss_bar_bg.size = Vector2(400, 16)
-	_boss_bar_bg.color = Color(0.043, 0.106, 0.169, 0.85)
+	_boss_bar_bg.position = Vector2(360, 56)
+	_boss_bar_bg.size = Vector2(560, 20)
+	_boss_bar_bg.color = Color(0.043, 0.106, 0.169, 0.88)
 	_boss_bar_bg.visible = false
 	hud.add_child(_boss_bar_bg)
 
 	_boss_bar_fill = ColorRect.new()
-	_boss_bar_fill.position = Vector2(442, 64)
-	_boss_bar_fill.size = Vector2(396, 12)
-	_boss_bar_fill.color = Color(0.769, 0.345, 0.431, 1.0)
+	_boss_bar_fill.position = Vector2(362, 58)
+	_boss_bar_fill.size = Vector2(556, 16)
+	_boss_bar_fill.color = Color(0.82, 0.28, 0.38, 1.0)
 	_boss_bar_fill.visible = false
 	hud.add_child(_boss_bar_fill)
 
-	_boss_label = _make_label(hud, Vector2(560, 80), 15, Color(0.918, 0.949, 0.969))
-	_boss_label.text = "第 1 层守卫 · 古树石傀儡"
+	_boss_phase_tick = ColorRect.new()
+	_boss_phase_tick.position = Vector2(639, 56)
+	_boss_phase_tick.size = Vector2(2, 20)
+	_boss_phase_tick.color = Color(0.98, 0.90, 0.56, 0.85)
+	_boss_phase_tick.visible = false
+	hud.add_child(_boss_phase_tick)
+
+	_boss_label = _make_label(hud, Vector2(360, 78), 15, Color(0.96, 0.94, 0.88))
+	_boss_label.size = Vector2(560, 24)
+	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_label.text = "☠ 第 1 层守卫 · 古树石傀儡"
 	_boss_label.visible = false
 
 	_toast = _make_label(hud, Vector2(240, 102), 18, Color(0.98, 0.95, 0.78))
@@ -274,29 +344,55 @@ func _build_hud() -> void:
 	_end_panel.visible = false
 	end_layer.add_child(_end_panel)
 
+	var end_dim := ColorRect.new()
+	end_dim.size = Vector2(1280, 720)
+	end_dim.color = Color(0.01, 0.03, 0.06, 0.65)
+	_end_panel.add_child(end_dim)
+
 	var end_bg := ColorRect.new()
-	end_bg.position = Vector2(270, 265)
-	end_bg.size = Vector2(740, 210)
-	end_bg.color = Color(0.043, 0.106, 0.169, 0.90)
+	end_bg.position = Vector2(250, 145)
+	end_bg.size = Vector2(780, 430)
+	end_bg.color = Color(0.043, 0.106, 0.169, 0.95)
 	_end_panel.add_child(end_bg)
 
+	var end_border := ColorRect.new()
+	end_border.position = Vector2(250, 145)
+	end_border.size = Vector2(780, 4)
+	end_border.color = Color(0.45, 0.88, 0.86, 0.85)
+	_end_panel.add_child(end_border)
+
 	_banner = Label.new()
-	_banner.position = Vector2(290, 286)
-	_banner.size = Vector2(700, 90)
+	_banner.position = Vector2(270, 166)
+	_banner.size = Vector2(740, 44)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.add_theme_color_override("font_color", Color(0.918, 0.949, 0.969))
+	_banner.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45))
 	_banner.add_theme_font_size_override("font_size", 28)
 	_end_panel.add_child(_banner)
 
+	_end_stats_lbl = Label.new()
+	_end_stats_lbl.position = Vector2(285, 224)
+	_end_stats_lbl.size = Vector2(710, 120)
+	_end_stats_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 0.97))
+	_end_stats_lbl.add_theme_font_size_override("font_size", 17)
+	_end_panel.add_child(_end_stats_lbl)
+
+	_end_build_lbl = Label.new()
+	_end_build_lbl.position = Vector2(285, 348)
+	_end_build_lbl.size = Vector2(710, 130)
+	_end_build_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_build_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.88))
+	_end_build_lbl.add_theme_font_size_override("font_size", 15)
+	_end_panel.add_child(_end_build_lbl)
+
 	var hub_btn := Button.new()
-	hub_btn.position = Vector2(410, 400)
+	hub_btn.position = Vector2(410, 504)
 	hub_btn.size = Vector2(220, 46)
 	hub_btn.text = "回到「灯下」（升级）"
 	hub_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/hub.tscn"))
 	_end_panel.add_child(hub_btn)
 
 	var retry_btn := Button.new()
-	retry_btn.position = Vector2(660, 400)
+	retry_btn.position = Vector2(660, 504)
 	retry_btn.size = Vector2(200, 46)
 	retry_btn.text = "再来一局 [R]"
 	retry_btn.pressed.connect(func() -> void: get_tree().reload_current_scene())
@@ -355,6 +451,40 @@ func _build_relic_modal() -> void:
 		_relic_modal.add_child(btn)
 		_relic_cards.append(btn)
 
+	_event_modal = Control.new()
+	_event_modal.size = Vector2(1280, 720)
+	_event_modal.visible = false
+	modal_layer.add_child(_event_modal)
+
+	var ev_dim := ColorRect.new()
+	ev_dim.size = Vector2(1280, 720)
+	ev_dim.color = Color(0.02, 0.06, 0.10, 0.72)
+	_event_modal.add_child(ev_dim)
+
+	_event_title = Label.new()
+	_event_title.position = Vector2(240, 140)
+	_event_title.size = Vector2(800, 44)
+	_event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_title.add_theme_color_override("font_color", Color(0.98, 0.90, 0.50))
+	_event_title.add_theme_font_size_override("font_size", 24)
+	_event_modal.add_child(_event_title)
+
+	for i in 3:
+		var ebtn := Button.new()
+		ebtn.position = Vector2(215 + i * 295, 225)
+		ebtn.size = Vector2(260, 220)
+		var idx := i
+		ebtn.pressed.connect(func() -> void: _on_event_btn(idx))
+		_event_modal.add_child(ebtn)
+		_event_btns.append(ebtn)
+
+	var close_btn := Button.new()
+	close_btn.position = Vector2(540, 480)
+	close_btn.size = Vector2(200, 44)
+	close_btn.text = "离开前往下一关"
+	close_btn.pressed.connect(func() -> void: _close_event_modal())
+	_event_modal.add_child(close_btn)
+
 
 func _refresh_hud(_a = null, _b = null) -> void:
 	_hp_label.text = "生命 %d/%d · 护盾 %d" % [RunState.health, RunState.max_health, RunState.shield]
@@ -370,6 +500,47 @@ func _refresh_hud(_a = null, _b = null) -> void:
 	_resonance_label.text = "共鸣：辉光(金)%d  灵泉(青)%d  荆棘(绿)%d  秘影(紫)%d" % [
 		int(fc.get("gold", 0)), int(fc.get("aqua", 0)), int(fc.get("thorn", 0)), int(fc.get("void", 0))
 	]
+	for fid in _faction_pills.keys():
+		var pdata: Dictionary = _faction_pills[fid]
+		var cnt: int = int(fc.get(fid, 0))
+		var bg := pdata["bg"] as ColorRect
+		var lbl := pdata["lbl"] as Label
+		var fcol: Color = pdata["color"]
+		var pips := ""
+		for pi in 4:
+			pips += "●" if pi < cnt else "○"
+		var tier_tag := " ★" if cnt >= 4 else (" ◆" if cnt >= 2 else "")
+		lbl.text = "%s %s%s" % [pdata["name"], pips, tier_tag]
+		if cnt >= 4:
+			bg.color = Color(fcol.r * 0.38, fcol.g * 0.38, fcol.b * 0.38, 0.94)
+		elif cnt >= 2:
+			bg.color = Color(fcol.r * 0.24, fcol.g * 0.24, fcol.b * 0.24, 0.90)
+		else:
+			bg.color = Color(0.05, 0.11, 0.17, 0.80)
+
+	if _relic_strip:
+		for ch in _relic_strip.get_children():
+			ch.queue_free()
+		for rid in RunState.relics:
+			var info := RelicDB.get_item(rid)
+			if info.is_empty():
+				continue
+			var is_duo := bool(info.get("is_duo", false))
+			var col := Color(0.98, 0.82, 0.36) if is_duo else Color(0.68, 0.90, 0.92)
+			if not is_duo and RelicDB.FACTIONS.has(info.get("faction", "")):
+				col = RelicDB.FACTIONS[info["faction"]]["color"]
+			var chip := ColorRect.new()
+			var item_n: String = str(info.get("name", rid))
+			chip.custom_minimum_size = Vector2(float(item_n.length()) * 14.0 + 18.0, 22.0)
+			chip.color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.88)
+			chip.tooltip_text = "%s\n%s" % [item_n, str(info.get("desc", ""))]
+			var clbl := Label.new()
+			clbl.position = Vector2(6, 2)
+			clbl.text = ("✦ " if is_duo else "◆ ") + item_n
+			clbl.add_theme_font_size_override("font_size", 12)
+			clbl.add_theme_color_override("font_color", col)
+			chip.add_child(clbl)
+			_relic_strip.add_child(chip)
 	_update_skill_hud()
 	var pcfg: Dictionary = LAYER_POOLS[_layer_pool]
 	_pool_label.text = "生态池：【%s】" % pcfg["name"]
@@ -382,12 +553,20 @@ func _refresh_hud(_a = null, _b = null) -> void:
 			type_name = "孢子林地"
 		"rest":
 			type_name = "晨露休整"
+		"shop":
+			type_name = "孢子商摊"
+		"event":
+			type_name = "林间奇遇"
 		"elite":
 			type_name = "精英侵蚀"
 		"boss":
-			type_name = "第1层守卫"
+			type_name = "第%d层守卫" % _floor_num
+		"floor2_start":
+			type_name = "幽沼入口"
 	var status := "已清" if _room_cleared else "战斗中"
-	_room_label.text = "第 %d/%d 关 · %s（%s）" % [_depth, TOTAL_DEPTH, type_name, status]
+	if _floor_num == 2:
+		_pool_label.text = "当前生态：荧光幽沼 · 深层秘境"
+	_room_label.text = "第 %d 层 · 第 %d/%d 关 · %s（%s）" % [_floor_num, _depth, TOTAL_DEPTH, type_name, status]
 
 
 
@@ -429,6 +608,7 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 		_cam.reset_smoothing()
 	_boss_bar_bg.visible = false
 	_boss_bar_fill.visible = false
+	_boss_phase_tick.visible = false
 	_boss_label.visible = false
 	_chest_visual.visible = false
 
@@ -437,7 +617,16 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 	else:
 		_setup_bgm("bgm_combat_test.ogg")
 
-	if _room_type == "start":
+	if _room_type == "floor2_start":
+		_room_cleared = true
+		_roll_next_doors()
+		if RunState.health < RunState.max_health:
+			RunState.heal(1)
+		else:
+			RunState.grant_shield(1)
+		_show_res_banner("✦ 踏入第 2 层【荧光幽沼】 · 深层生态开启！")
+		_show_toast("幽沼灵泉回复了些许状态，选择前方拱门继续深入！")
+	elif _room_type == "start":
 		_room_cleared = true
 		_roll_next_doors()
 		var pcfg: Dictionary = LAYER_POOLS[_layer_pool]
@@ -447,16 +636,19 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 			call_deferred("_open_starter_blessing")
 	elif _room_type == "rest":
 		_room_cleared = true
-		if RunState.health < RunState.max_health:
-			RunState.heal(2)
-			Sfx.play("heal", -8.0)
-		else:
-			RunState.grant_shield(1)
-			Sfx.play("relic", -10.0)
-		if RunState.potions < 1:
-			RunState.add_potion(1)
 		_roll_next_doors()
-		_show_toast("晨露泉休整：恢复生命并补满晨露瓶！")
+		call_deferred("_open_rest_modal")
+		_show_toast("抵达晨露营火：选择一项休整祝福！")
+	elif _room_type == "shop":
+		_room_cleared = true
+		_roll_next_doors()
+		call_deferred("_open_shop_modal")
+		_show_toast("遇见林间孢子商人：可用孢子采购补给！")
+	elif _room_type == "event":
+		_room_cleared = true
+		_roll_next_doors()
+		call_deferred("_open_story_event_modal")
+		_show_toast("踏入林间奇遇遗迹：倾听旧日回响……")
 	else:
 		_spawn_room_enemies()
 
@@ -564,6 +756,16 @@ func _build_room_environment(depth: int, layout: int) -> void:
 		poly_pts.append(bot_pts[i])
 	if _walk_floor_poly:
 		_walk_floor_poly.polygon = poly_pts
+		var pcfg_env: Dictionary = LAYER_POOLS[_layer_pool]
+		_walk_floor_poly.modulate = Color(0.42, 0.56, 0.86, 1.0) if _floor_num >= 2 else pcfg_env["tint"]
+	if _atmo_layer:
+		if _floor_num >= 2:
+			_atmo_layer.ray_color = Color(0.32, 0.88, 0.98, 0.085)
+			_atmo_layer.dust_color = Color(0.45, 0.96, 1.0, 0.85)
+		else:
+			var pcfg_fx: Dictionary = LAYER_POOLS[_layer_pool]
+			_atmo_layer.ray_color = pcfg_fx["ray_color"]
+			_atmo_layer.dust_color = pcfg_fx["dust_color"]
 
 	# 远景森林下压至上缘 top_y(x)，填满屏幕上方 ~41% 空间，营造《失落城堡2》低视角纵深
 	if _bg_root:
@@ -585,7 +787,10 @@ func _build_room_environment(depth: int, layout: int) -> void:
 				bsp.position = Vector2(px, yb.x + 28.0 - bg_h)
 				bsp.scale = Vector2(bg_sc, bg_sc)
 				bsp.flip_h = (i % 2 == 1)
-				bsp.modulate = Color(0.84, 0.94, 0.98, 1.0) if _layer_pool == "mist_shoals" else Color(0.92, 0.95, 0.98, 1.0)
+				if _floor_num >= 2:
+					bsp.modulate = Color(0.36, 0.52, 0.85, 1.0)
+				else:
+					bsp.modulate = Color(0.84, 0.94, 0.98, 1.0) if _layer_pool == "mist_shoals" else Color(0.92, 0.95, 0.98, 1.0)
 				_bg_root.add_child(bsp)
 
 	# 沿当前地形下缘贴合摆放前景蕨类/木栅栏，包住下方 ~18% 前景区
@@ -607,7 +812,7 @@ func _build_room_environment(depth: int, layout: int) -> void:
 				fsp.position = Vector2(px, yb.y - 54.0)
 				fsp.scale = Vector2(fg_sc, fg_sc)
 				fsp.flip_h = (i % 2 == 1)
-				fsp.modulate = Color(0.84, 0.92, 0.96, 0.96)
+				fsp.modulate = Color(0.38, 0.62, 0.88, 0.96) if _floor_num >= 2 else Color(0.84, 0.92, 0.96, 0.96)
 				_fg_root.add_child(fsp)
 
 	# 低视角透视浅水洼（落在收紧后的宽阔区低洼处）
@@ -639,7 +844,10 @@ func _build_room_environment(depth: int, layout: int) -> void:
 				var p_sx := (float(w["rx"]) * 2.1) / float(p_tex.get_width())
 				var p_sy := (float(w["ry"]) * 2.3) / float(p_tex.get_height())
 				psp.scale = Vector2(p_sx, p_sy)
-				psp.modulate = Color(0.86, 0.96, 1.0, 0.92) if _layer_pool == "mist_shoals" else Color(0.82, 0.90, 0.96, 0.88)
+				if _floor_num >= 2:
+					psp.modulate = Color(0.55, 0.96, 1.0, 1.0)
+				else:
+					psp.modulate = Color(0.86, 0.96, 1.0, 0.92) if _layer_pool == "mist_shoals" else Color(0.82, 0.90, 0.96, 0.88)
 				_puddles_root.add_child(psp)
 
 	# 贴地路灯（沿窄路入口与宽阔区边缘分布）
@@ -790,10 +998,14 @@ func _roll_next_doors() -> void:
 		if _depth >= 2:
 			pool.append("elite")
 			pool.append("rest")
+			pool.append("shop")
+			pool.append("event")
 	else:
 		pool = ["relic", "spores", "spores"]
 		if _depth >= 2:
 			pool.append("rest")
+			pool.append("shop")
+			pool.append("event")
 		if _depth >= 3:
 			pool.append("elite")
 
@@ -819,16 +1031,26 @@ func _roll_next_doors() -> void:
 
 func _spawn_room_enemies() -> void:
 	var list: Array[String] = []
-	if _room_type == "boss":
-		list = ["guard", "sprout", "sprout", "beetle"]
-	elif _room_type == "elite":
-		list = ["mushroom", "mushroom", "beetle", "beetle", "sprout"]
-	elif _depth <= 2:
-		list = ["sprout", "sprout", "beetle", "beetle"]
-	elif _depth <= 4:
-		list = ["sprout", "beetle", "beetle", "mushroom", "sprout"]
+	if _floor_num >= 2:
+		if _room_type == "boss":
+			list = ["boss_abyss", "shield_beetle", "spore_mage"]
+		elif _room_type == "elite":
+			list = ["shield_beetle", "totem", "spore_mage", "abyss_stalker"]
+		elif _depth <= 3:
+			list = ["abyss_stalker", "abyss_stalker", "spore_mage", "sprout"]
+		else:
+			list = ["spore_mage", "abyss_stalker", "shield_beetle", "totem", "mushroom"]
 	else:
-		list = ["mushroom", "mushroom", "beetle", "beetle", "sprout", "sprout"]
+		if _room_type == "boss":
+			list = ["guard", "sprout", "sprout", "beetle"]
+		elif _room_type == "elite":
+			list = ["shield_beetle", "totem", "mushroom", "beetle", "sprout"]
+		elif _depth <= 2:
+			list = ["sprout", "sprout", "beetle", "beetle"]
+		elif _depth <= 4:
+			list = ["sprout", "beetle", "shield_beetle", "mushroom", "totem"]
+		else:
+			list = ["shield_beetle", "totem", "mushroom", "beetle", "beetle", "sprout"]
 
 	_alive = list.size()
 	for idx in list.size():
@@ -838,17 +1060,24 @@ func _spawn_room_enemies() -> void:
 		e.setup(kind)
 		e.move_bounds = Rect2(95.0, 340.0, ROOM_W - 190.0, 480.0)
 		e.walk_clamp_fn = Callable(self, "_clamp_walkable")
-		var sx := 2140.0 if kind == "guard" else RunRNG.rng.randf_range(920.0, 2380.0)
+		var sx := 2140.0 if (kind == "guard" or kind == "boss_abyss") else RunRNG.rng.randf_range(920.0, 2380.0)
 		var syb: Vector2 = _walk_y_bounds(sx, _layout)
-		var sy := 580.0 if kind == "guard" else RunRNG.rng.randf_range(syb.x + 48.0, syb.y - 48.0)
+		var sy := 580.0 if (kind == "guard" or kind == "boss_abyss") else RunRNG.rng.randf_range(syb.x + 48.0, syb.y - 48.0)
 		e.position = Vector2(sx, sy)
 		e.died.connect(_on_enemy_died)
-		if kind == "guard":
+		if kind == "totem":
+			e.summon_requested.connect(_on_boss_summon)
+		if kind == "guard" or kind == "boss_abyss":
+			_boss_name = "第 2 层守卫 · 荧光幽沼主宰" if kind == "boss_abyss" else "第 1 层守卫 · 古树石傀儡"
 			_boss_bar_bg.visible = true
 			_boss_bar_fill.visible = true
-			_boss_bar_fill.size.x = 396.0
+			_boss_bar_fill.size.x = 556.0
+			_boss_bar_fill.color = Color(0.32, 0.72, 0.94, 1.0) if kind == "boss_abyss" else Color(0.82, 0.28, 0.38, 1.0)
+			_boss_phase_tick.visible = true
 			_boss_label.visible = true
+			_boss_label.text = "☠ %s  %d / %d" % [_boss_name, e.hp, e.max_hp]
 			e.boss_hp_changed.connect(_on_boss_hp_changed)
+			e.boss_phase_changed.connect(_on_boss_phase_changed)
 			e.summon_requested.connect(_on_boss_summon)
 		_world.add_child(e)
 	RunState.on_combat_room_entered()
@@ -867,16 +1096,22 @@ func _on_boss_summon(kind: String, pos: Vector2) -> void:
 	e.position = _clamp_walkable(pos, 40.0)
 	e.died.connect(_on_enemy_died)
 	_alive += 1
-	_world.add_child(e)
+	_world.add_child.call_deferred(e)
 
 
 func _process(delta: float) -> void:
 	_transition_cd = maxf(0.0, _transition_cd - delta)
 	_ripple_cd = maxf(0.0, _ripple_cd - delta)
+	if not _ended and not _choosing_relic and RunState.health > 0:
+		RunState.run_elapsed += delta
 	if _toast_left > 0.0:
 		_toast_left = maxf(0.0, _toast_left - delta)
 		if _toast_left <= 0.0 and _toast:
 			_toast.visible = false
+	if _res_banner_left > 0.0:
+		_res_banner_left = maxf(0.0, _res_banner_left - delta)
+		if _res_banner_left <= 0.0 and _res_banner:
+			_res_banner.visible = false
 
 	_resolve_obstacle_collisions()
 	_check_water_ripples()
@@ -904,7 +1139,12 @@ func _process(delta: float) -> void:
 			if DOOR_POS.has(dir) and _hero.position.distance_to(DOOR_POS[dir]) <= 50.0:
 				_transition_cd = 0.45
 				_cur_door_faction = str(d.get("faction", ""))
-				_enter_stage(_depth + 1, d["type"], true)
+				if str(d["type"]) == "next_floor":
+					_floor_num += 1
+					_history = ["start"]
+					_enter_stage(1, "floor2_start", true)
+				else:
+					_enter_stage(_depth + 1, d["type"], true)
 				return
 
 
@@ -996,6 +1236,211 @@ func _populate_relic_cards() -> void:
 			btn.visible = false
 
 
+func _open_rest_modal() -> void:
+	if not _event_modal:
+		return
+	_event_mode = "rest"
+	_hero.input_locked = true
+	_event_title.text = "✦ 晨露营火 · 选择一项休整祝福"
+	_event_btns[0].visible = true
+	_event_btns[0].disabled = false
+	_event_btns[0].position = Vector2(310, 225)
+	_event_btns[0].text = "饮用晨露泉\n\n恢复 3 点生命（满血转 +1 护盾）\n并补满晨露药瓶"
+	_event_btns[1].visible = true
+	_event_btns[1].disabled = false
+	_event_btns[1].position = Vector2(710, 225)
+	_event_btns[1].text = "篝火磨砺法器\n\n本局普攻伤害永久 +2\n专属技冷却缩短 10%"
+	_event_btns[2].visible = false
+	_event_modal.visible = true
+
+
+func _open_shop_modal() -> void:
+	if not _event_modal:
+		return
+	_event_mode = "shop"
+	_hero.input_locked = true
+	_shop_offers.clear()
+	var candidates: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
+	var rid: String = ""
+	for cand in candidates:
+		if not RunState.has_relic(cand):
+			rid = cand
+			break
+	if rid != "":
+		var info := RelicDB.get_item(rid)
+		_shop_offers.append({"kind": "relic", "id": rid, "cost": 12, "bought": false, "text": "遗物：%s\n%s\n\n价格：12 孢子" % [info["name"], info["desc"]]})
+	else:
+		_shop_offers.append({"kind": "atk", "id": "", "cost": 10, "bought": false, "text": "精炼晶石\n普攻伤害 +2\n\n价格：10 孢子"})
+	_shop_offers.append({"kind": "shield", "id": "", "cost": 6, "bought": false, "text": "晨露补给\n+1 护盾 并补满药瓶\n\n价格：6 孢子"})
+	_shop_offers.append({"kind": "hp", "id": "", "cost": 10, "bought": false, "text": "森海生命果\n生命上限 +1 并回 2 血\n\n价格：10 孢子"})
+	_refresh_shop_modal()
+	_event_modal.visible = true
+
+
+func _refresh_shop_modal() -> void:
+	_event_title.text = "◈ 林间孢子商人（当前拥有：%d 孢子）" % RunState.spores
+	for i in 3:
+		var b := _event_btns[i]
+		b.position = Vector2(215 + i * 295, 225)
+		b.visible = true
+		var offer: Dictionary = _shop_offers[i]
+		if bool(offer["bought"]):
+			b.text = "已售罄"
+			b.disabled = true
+		else:
+			b.text = str(offer["text"])
+			b.disabled = RunState.spores < int(offer["cost"])
+
+
+func _on_event_btn(idx: int) -> void:
+	if _event_mode == "rest":
+		if idx == 0:
+			if RunState.health < RunState.max_health:
+				RunState.heal(3)
+			else:
+				RunState.grant_shield(1)
+			RunState.add_potion(1)
+			Sfx.play("heal", -8.0)
+			_show_toast("饮用晨露泉：状态已恢复！")
+		elif idx == 1:
+			RunState.light_damage_bonus += 2
+			RunState.skill_cooldown_mult *= 0.90
+			RunState.build_changed.emit()
+			Sfx.play("relic", -8.0)
+			_show_toast("篝火磨砺完成：普攻 +2，技能冷却缩短！")
+		_close_event_modal()
+	elif _event_mode == "shop":
+		if idx < 0 or idx >= _shop_offers.size():
+			return
+		var offer: Dictionary = _shop_offers[idx]
+		var cost: int = int(offer["cost"])
+		if bool(offer["bought"]) or RunState.spores < cost:
+			return
+		RunState.spores -= cost
+		RunState.spores_changed.emit(RunState.spores)
+		offer["bought"] = true
+		var kind: String = str(offer["kind"])
+		if kind == "relic":
+			var newly := RunState.add_relic(str(offer["id"]))
+			Sfx.play("relic", -8.0)
+			if not newly.is_empty():
+				_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly))
+		elif kind == "atk":
+			RunState.light_damage_bonus += 2
+			RunState.build_changed.emit()
+			Sfx.play("relic", -8.0)
+		elif kind == "shield":
+			RunState.grant_shield(1)
+			RunState.add_potion(1)
+			Sfx.play("heal", -8.0)
+		elif kind == "hp":
+			RunState.add_max_health(1)
+			RunState.heal(2)
+			Sfx.play("heal", -8.0)
+		_refresh_shop_modal()
+		_refresh_hud()
+	elif _event_mode == "event":
+		if _story_idx == 0:
+			if idx == 0 and RunState.health > 1:
+				RunState.health = maxi(1, RunState.health - 1)
+				RunState.health_changed.emit(RunState.health, RunState.max_health)
+				RunState.add_spores(6)
+				var cands: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
+				for cand in cands:
+					if not RunState.has_relic(cand):
+						var newly := RunState.add_relic(cand)
+						if not newly.is_empty():
+							_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly))
+						break
+				Sfx.play("relic", -8.0)
+				_show_toast("怀表指针倒转了一格……获得了未知遗物！")
+			elif idx == 1:
+				RunState.add_spores(8)
+				RunState.grant_shield(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("稳住心神，收获 8 孢子与 1 点护盾。")
+		elif _story_idx == 1:
+			if idx == 0 and RunState.spores >= 8:
+				RunState.spores -= 8
+				RunState.spores_changed.emit(RunState.spores)
+				RunState.add_max_health(1)
+				RunState.light_damage_bonus += 1
+				RunState.move_speed_mult *= 1.05
+				RunState.build_changed.emit()
+				Sfx.play("relic", -8.0)
+				_show_toast("碑文泛起微光：体魄与法器同时得到祝福！")
+			elif idx == 1:
+				RunState.heal(2)
+				RunState.add_potion(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("静心祈愿：回复生命并补满药瓶。")
+		else:
+			if idx == 0 and RunState.max_health > 2:
+				RunState.max_health = maxi(2, RunState.max_health - 1)
+				RunState.health = mini(RunState.health, RunState.max_health)
+				RunState.health_changed.emit(RunState.health, RunState.max_health)
+				RunState.add_spores(12)
+				var cands2: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
+				for cand2 in cands2:
+					if not RunState.has_relic(cand2):
+						var newly2 := RunState.add_relic(cand2)
+						if not newly2.is_empty():
+							_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly2))
+						break
+				Sfx.play("relic", -8.0)
+				_show_toast("裂隙回响：以血脉换取了遗物与 12 孢子！")
+			elif idx == 1:
+				RunState.grant_shield(2)
+				Sfx.play("heal", -8.0)
+				_show_toast("微光凝成双层护盾！")
+		_close_event_modal()
+
+
+func _open_story_event_modal() -> void:
+	if not _event_modal:
+		return
+	_event_mode = "event"
+	_hero.input_locked = true
+	_story_idx = RunRNG.rng.randi() % 3
+	_event_btns[0].visible = true
+	_event_btns[0].disabled = false
+	_event_btns[0].position = Vector2(310, 225)
+	_event_btns[1].visible = true
+	_event_btns[1].disabled = false
+	_event_btns[1].position = Vector2(710, 225)
+	_event_btns[2].visible = false
+	if _story_idx == 0:
+		_event_title.text = "✧ 奇遇 · 褪色的怀表残响（指针正逆向颤动……）"
+		_event_btns[0].text = "倾听指针的回音\n\n献祭 1 点当前生命\n获得 1 件随机遗物与 6 孢子"
+		_event_btns[0].disabled = RunState.health <= 1
+		_event_btns[1].text = "收起怀表继续前行\n\n获得 8 孢子与 1 点护盾"
+	elif _story_idx == 1:
+		_event_title.text = "✧ 奇遇 · 古树碑文（刻着“等她醒来时，别再忘了回家的路”）"
+		_event_btns[0].text = "以孢子擦拭碑文（8 孢子）\n\n生命上限 +1，普攻 +1，移速 +5%"
+		_event_btns[0].disabled = RunState.spores < 8
+		_event_btns[1].text = "默念碑文离去\n\n回复 2 点生命并补满晨露药瓶"
+	else:
+		_event_title.text = "✧ 奇遇 · 深海微光裂隙（时间循环的余烬在缝隙中闪烁）"
+		_event_btns[0].text = "伸手触碰裂隙\n\n生命上限 -1（至少留 2）\n获得 1 件随机遗物与 12 孢子"
+		_event_btns[0].disabled = RunState.max_health <= 2
+		_event_btns[1].text = "封存裂隙微光\n\n获得 2 点护盾"
+	_event_modal.visible = true
+
+
+func _close_event_modal() -> void:
+	if _event_modal:
+		_event_modal.visible = false
+	_hero.input_locked = false
+	_refresh_hud()
+
+
+func _show_res_banner(msg: String) -> void:
+	if _res_banner and _res_banner_lbl:
+		_res_banner_lbl.text = msg
+		_res_banner.visible = true
+		_res_banner_left = 3.4
+
+
 func _show_toast(msg: String) -> void:
 	if _toast:
 		_toast.text = msg
@@ -1015,9 +1460,14 @@ func _pick_relic(idx: int) -> void:
 	if _depth > 1 or _doors.is_empty():
 		_roll_next_doors()
 		_rebuild_door_arches()
-	var item_name := str(RelicDB.get_item(rid).get("name", rid))
+	var r_info := RelicDB.get_item(rid)
+	var item_name := str(r_info.get("name", rid))
 	if not newly.is_empty():
-		_show_toast("获得：%s！激活【%s】" % [item_name, " / ".join(newly)])
+		_show_toast("获得：%s！" % item_name)
+		_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly))
+	elif bool(r_info.get("is_duo", false)):
+		_show_toast("获得融合技：%s！" % item_name)
+		_show_res_banner("✦ 习得双修融合技【%s】" % item_name)
 	else:
 		_show_toast("获得：%s！前往右侧拱门进入下一关" % item_name)
 	_refresh_hud()
@@ -1025,25 +1475,58 @@ func _pick_relic(idx: int) -> void:
 
 func _on_boss_hp_changed(cur: int, maximum: int) -> void:
 	var ratio := clampf(float(cur) / float(maxi(1, maximum)), 0.0, 1.0)
-	_boss_bar_fill.size.x = 396.0 * ratio
+	_boss_bar_fill.size.x = 556.0 * ratio
+	var phase_tag := "【狂暴二阶段】" if cur <= maximum / 2 else ""
+	_boss_label.text = "☠ %s%s  %d / %d" % [_boss_name, phase_tag, maxi(0, cur), maximum]
 	if cur <= 0:
 		_boss_bar_bg.visible = false
 		_boss_bar_fill.visible = false
+		_boss_phase_tick.visible = false
 		_boss_label.visible = false
 
 
-func _on_enemy_died(_kind: String, is_boss: bool) -> void:
+func _on_boss_phase_changed(phase: int) -> void:
+	if phase >= 2:
+		_boss_bar_fill.color = Color(0.98, 0.44, 0.18, 1.0)
+		_show_res_banner("☠ %s进入狂暴二阶段！" % _boss_name)
+		if _hero:
+			_hero._shake_left = maxf(_hero._shake_left, 0.28)
+
+
+func _on_enemy_died(kind: String, is_boss: bool) -> void:
+	SaveState.unlock_enemy(kind)
 	_alive -= 1
+	RunState.enemies_killed += 1
 	if is_boss and not _ended:
 		_room_cleared = true
+		_alive = 0
+		for rem in get_tree().get_nodes_in_group("enemy"):
+			var rn := rem as Node
+			if rn and is_instance_valid(rn):
+				rn.queue_free()
 		RunState.on_combat_room_cleared()
-		_finish_run(true)
+		Sfx.play("relic", -8.0)
+		if _floor_num == 1:
+			if RunState.health < RunState.max_health:
+				RunState.heal(2)
+			else:
+				RunState.grant_shield(1)
+			_doors.clear()
+			_doors.append({"dir": Vector2i.RIGHT, "type": "next_floor", "faction": ""})
+			_rebuild_door_arches()
+			_show_res_banner("★ 第 1 层守卫已击败！右侧开启【第 2 层 · 荧光幽沼】传送门！")
+			_show_toast("状态已略微恢复，前往右侧蓝色拱门深入第 2 层！")
+			_refresh_hud()
+		else:
+			_finish_run(true)
 		return
-	if _alive <= 0 and not _ended:
+	if _alive <= 0 and not _ended and not _room_cleared:
 		_room_cleared = true
 		RunState.on_combat_room_cleared()
+		Sfx.play("relic", -13.0)
 		if _room_type == "boss":
-			_finish_run(true)
+			if _floor_num >= 2:
+				_finish_run(true)
 			return
 
 		if _room_type == "spores":
@@ -1082,8 +1565,43 @@ func _finish_run(won: bool) -> void:
 	if not _settled:
 		_settled = true
 		SaveState.bank_run_spores(RunState.spores, won)
-	var title := "第 1 层守卫已击败！" if won else "微光耗尽…"
-	_banner.text = "%s 本局收集 %d 孢子（已存入灯下，累计 %d 孢子）" % [title, RunState.spores, SaveState.spores_bank]
+	_banner.text = "★ 通关！荧光幽沼主宰已击败" if won else "✦ 微光耗尽… 本次探险结束"
+	_banner.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if won else Color(0.95, 0.52, 0.56))
+
+	var sec := int(RunState.run_elapsed)
+	var time_str := "%02d:%02d" % [sec / 60, sec % 60]
+	var wname: String = str(RunState.get_weapon_cfg().get("name", "晨露短杖"))
+	if _end_stats_lbl:
+		_end_stats_lbl.text = "使用法器：%s          推进深度：第 %d / %d 关\n本局耗时：%s               击杀魔物：%d 只\n本局孢子：+%d（灯下累计 %d）     剩余生命：%d/%d · 护盾 %d" % [
+			wname, _depth, TOTAL_DEPTH,
+			time_str, RunState.enemies_killed,
+			RunState.spores, SaveState.spores_bank,
+			RunState.health, RunState.max_health, RunState.shield
+		]
+
+	var res_list: Array[String] = []
+	for fid in ["gold", "aqua", "thorn", "void"]:
+		var cnt: int = int(RunState.faction_counts.get(fid, 0))
+		if cnt >= 4:
+			res_list.append("%s(4件)" % RelicDB.FACTIONS[fid]["name"])
+		elif cnt >= 2:
+			res_list.append("%s(2件)" % RelicDB.FACTIONS[fid]["name"])
+	var relic_names: Array[String] = []
+	var duo_names: Array[String] = []
+	for rid in RunState.relics:
+		var info := RelicDB.get_item(rid)
+		if info.is_empty():
+			continue
+		if bool(info.get("is_duo", false)):
+			duo_names.append(str(info.get("name", rid)))
+		else:
+			relic_names.append(str(info.get("name", rid)))
+	if _end_build_lbl:
+		_end_build_lbl.text = "激活共鸣：%s\n双修融合：%s\n持有遗物：%s" % [
+			("、".join(res_list) if not res_list.is_empty() else "无"),
+			("、".join(duo_names) if not duo_names.is_empty() else "无"),
+			("、".join(relic_names) if not relic_names.is_empty() else "无")
+		]
 	_end_panel.visible = true
 
 

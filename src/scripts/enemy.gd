@@ -5,6 +5,7 @@ extends Area2D
 
 signal died(enemy_type: String, is_boss: bool)
 signal boss_hp_changed(current: int, maximum: int)
+signal boss_phase_changed(phase: int)
 signal summon_requested(kind: String, pos: Vector2)
 
 const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
@@ -31,6 +32,26 @@ const CONFIGS := {
 		"tex": "res://assets/smoke/gemini_rgba/boss_guard_34.png",
 		"hp": 360, "spores": 25, "height": 168.0, "speed": 62.0, "radius": 52.0, "boss": true,
 	},
+	"shield_beetle": {
+		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
+		"hp": 52, "spores": 5, "height": 114.0, "speed": 62.0, "radius": 34.0, "boss": false,
+	},
+	"totem": {
+		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
+		"hp": 56, "spores": 4, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
+	},
+	"spore_mage": {
+		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
+		"hp": 46, "spores": 5, "height": 108.0, "speed": 48.0, "radius": 32.0, "boss": false,
+	},
+	"abyss_stalker": {
+		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
+		"hp": 38, "spores": 4, "height": 98.0, "speed": 96.0, "radius": 28.0, "boss": false,
+	},
+	"boss_abyss": {
+		"tex": "res://assets/smoke/gemini_rgba/boss_guard_34.png",
+		"hp": 520, "spores": 45, "height": 180.0, "speed": 70.0, "radius": 56.0, "boss": true,
+	},
 }
 
 var enemy_type := "sprout"
@@ -46,8 +67,12 @@ var _hit_radius := 28.0
 
 var _spawn_left := 0.5
 var _flash_left := 0.0
+var _stun_left := 0.0
 var _knockback := Vector2.ZERO
 var _time := 0.0
+var _anim_phase := 0.0
+var _last_land_half := 0
+var _dust_cd := 0.0
 var _ai_timer := 0.8
 var _dash_vel := Vector2.ZERO
 var _dash_left := 0.0
@@ -55,6 +80,9 @@ var _telegraph_left := 0.0
 var _telegraph_dir := Vector2.RIGHT
 var _boss_pattern := 0
 var _boss_phase := 1
+var _base_tint := ENTITY_TINT
+var _facing_dir := Vector2.LEFT
+var _shield_flash := 0.0
 
 var _void_stacks := 0
 var _slow_left := 0.0
@@ -103,11 +131,20 @@ func _ready() -> void:
 	_base_scale = Vector2(factor, factor)
 	_sprite.scale = _base_scale
 	_sprite.offset = Vector2(0.0, -_sprite.texture.get_height() * 0.5)
-	_sprite.modulate = ENTITY_TINT
+	if enemy_type == "spore_mage":
+		_base_tint = Color(0.62, 0.92, 1.0, 1.0)
+	elif enemy_type == "abyss_stalker":
+		_base_tint = Color(0.58, 0.72, 1.0, 1.0)
+	elif enemy_type == "boss_abyss":
+		_base_tint = Color(0.55, 0.88, 1.0, 1.0)
+	else:
+		_base_tint = ENTITY_TINT
+	_sprite.modulate = _base_tint
 	_sprite.visible = false
 	add_child(_sprite)
 
 	_ai_timer = randf_range(0.6, 1.3)
+	_anim_phase = randf_range(0.0, TAU)
 
 
 func _load_tex(res_path: String) -> Texture2D:
@@ -139,6 +176,8 @@ func _make_shadow_texture() -> Texture2D:
 func _process(delta: float) -> void:
 	_time += delta
 	_slow_left = maxf(0.0, _slow_left - delta)
+	_stun_left = maxf(0.0, _stun_left - delta)
+	_shield_flash = maxf(0.0, _shield_flash - delta)
 	_vuln_left = maxf(0.0, _vuln_left - delta)
 
 	if _spawn_left > 0.0:
@@ -161,15 +200,19 @@ func _process(delta: float) -> void:
 	elif _slow_left > 0.0:
 		_sprite.modulate = Color(0.62, 0.90, 1.05, 1.0)
 	else:
-		_sprite.modulate = ENTITY_TINT
+		_sprite.modulate = _base_tint
 
 	position += _knockback * delta
 	_knockback = _knockback.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 
 	var hero := get_tree().get_first_node_in_group("hero") as Node2D
+	var prev_pos := position
 	if hero and RunState.health > 0:
-		_run_ai(delta, hero)
-		_check_contact_damage(hero)
+		if _stun_left > 0.0 and not is_boss:
+			_sprite.rotation = sin(_time * 44.0) * 0.16
+		else:
+			_run_ai(delta, hero)
+			_check_contact_damage(hero)
 
 	if walk_clamp_fn.is_valid():
 		position = walk_clamp_fn.call(position)
@@ -177,10 +220,118 @@ func _process(delta: float) -> void:
 		position.x = clampf(position.x, move_bounds.position.x, move_bounds.end.x)
 		position.y = clampf(position.y, move_bounds.position.y, move_bounds.end.y)
 
-	var breath := 1.0 + sin(_time * 4.5) * 0.035
-	_sprite.scale.y = _base_scale.y * breath
-	if _telegraph_left > 0.0 or _void_stacks > 0 or _vuln_left > 0.0:
+	var moved_dist := position.distance_to(prev_pos)
+	_update_procedural_anim(delta, moved_dist)
+	if _telegraph_left > 0.0 or _void_stacks > 0 or _vuln_left > 0.0 or (not is_boss and hp < max_hp) or (enemy_type == "mushroom" and _ai_timer < 0.35) or enemy_type == "shield_beetle" or enemy_type == "totem":
 		queue_redraw()
+
+
+func _update_procedural_anim(delta: float, moved_dist: float) -> void:
+	var air := 0.0
+	var sx := 1.0
+	var sy := 1.0
+	var rot := 0.0
+	var ox := 0.0
+
+	if _stun_left > 0.0 and not is_boss:
+		_sprite.scale = Vector2(_base_scale.x * 0.92, _base_scale.y * 1.08)
+		_sprite.position = Vector2.ZERO
+		return
+
+	if _dash_left > 0.0:
+		sx = 1.22
+		sy = 0.80
+		rot = (-0.12 if _sprite.flip_h else 0.12)
+		_dust_cd -= delta
+		if _dust_cd <= 0.0:
+			_dust_cd = 0.055
+			_spawn_step_dust()
+	elif _telegraph_left > 0.0:
+		# 蓄力回拉震颤
+		sx = 0.86
+		sy = 1.15
+		ox = sin(_time * 55.0) * 3.0
+		rot = (0.14 if _sprite.flip_h else -0.14)
+	elif enemy_type == "sprout":
+		_anim_phase += delta * 5.2
+		var c := fmod(_anim_phase, PI) / PI
+		var half_idx: int = int(floor(_anim_phase / PI))
+		if c < 0.24:
+			var sq := sin((c / 0.24) * PI * 0.5)
+			sx = 1.0 + 0.18 * sq
+			sy = 1.0 - 0.20 * sq
+		elif c < 0.80:
+			var air_t := (c - 0.24) / 0.56
+			air = sin(air_t * PI)
+			sx = 1.0 - 0.11 * air
+			sy = 1.0 + 0.15 * air
+			rot = (-0.14 if _sprite.flip_h else 0.14) * cos(air_t * PI)
+		else:
+			var ld := 1.0 - (c - 0.80) / 0.20
+			sx = 1.0 + 0.16 * ld
+			sy = 1.0 - 0.16 * ld
+			if half_idx != _last_land_half:
+				_last_land_half = half_idx
+				_spawn_step_dust()
+	elif enemy_type == "beetle" or enemy_type == "shield_beetle":
+		_anim_phase += delta * 14.0
+		air = absf(sin(_anim_phase)) * 0.38
+		rot = sin(_anim_phase) * 0.13
+		sx = 1.0 + sin(_anim_phase * 2.0) * 0.06
+		sy = 1.0 - sin(_anim_phase * 2.0) * 0.06
+		var bh: int = int(floor(_anim_phase / PI))
+		if bh != _last_land_half and moved_dist > 0.3:
+			_last_land_half = bh
+			if bh % 2 == 0:
+				_spawn_step_dust()
+	elif enemy_type == "mushroom" or enemy_type == "spore_mage":
+		_anim_phase += delta * 6.5
+		if _ai_timer < 0.35:
+			var cp := 1.0 - maxf(0.0, _ai_timer) / 0.35
+			sx = 1.0 + 0.18 * cp
+			sy = 1.0 - 0.14 * cp
+		elif moved_dist > 0.25:
+			air = absf(sin(_anim_phase)) * 0.55
+			rot = sin(_anim_phase) * 0.11
+			sx = 1.0 - 0.08 * air
+			sy = 1.0 + 0.10 * air
+		else:
+			var br := sin(_time * 4.5) * 0.04
+			sx = 1.0 - br
+			sy = 1.0 + br
+	elif enemy_type == "totem":
+		var tp := 1.0 - clampf(_ai_timer / 4.2, 0.0, 1.0)
+		sx = 1.0 + sin(_time * 6.0) * 0.04 + tp * 0.08
+		sy = 1.0 - sin(_time * 6.0) * 0.04 - tp * 0.05
+	else:
+		# Boss 沉重踏步
+		_anim_phase += delta * 5.0
+		air = absf(sin(_anim_phase)) * 0.35
+		rot = sin(_anim_phase) * 0.055
+		sx = 1.0 + (1.0 - air) * 0.04
+		sy = 1.0 - (1.0 - air) * 0.04
+		var gh: int = int(floor(_anim_phase / PI))
+		if gh != _last_land_half and moved_dist > 0.2:
+			_last_land_half = gh
+			_spawn_step_dust()
+
+	_sprite.scale = Vector2(_base_scale.x * sx, _base_scale.y * sy)
+	_sprite.position = Vector2(ox, -air * 16.0)
+	_sprite.rotation = lerpf(_sprite.rotation, rot, minf(1.0, delta * 18.0))
+	if _shadow:
+		var sw := _height * 0.68
+		var sh_s := (sw / 256.0) * (1.0 - 0.28 * air)
+		_shadow.scale = Vector2(sh_s, sh_s)
+		_shadow.modulate.a = 1.0 - 0.35 * air
+
+
+func _spawn_step_dust() -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var d := EnemyDustFX.new()
+	d.position = global_position + Vector2(randf_range(-8.0, 8.0), randf_range(-2.0, 2.0))
+	scene.add_child(d)
 
 
 func _draw() -> void:
@@ -197,6 +348,10 @@ func _draw() -> void:
 		var end_pt := _telegraph_dir * line_len
 		draw_line(Vector2(0.0, -24.0), end_pt + Vector2(0.0, -24.0), Color(0.96, 0.26, 0.34, 0.78), 10.0 if is_boss else 6.0)
 		draw_circle(end_pt + Vector2(0.0, -24.0), 10.0, Color(0.98, 0.35, 0.40, 0.85))
+		if is_boss:
+			draw_arc(Vector2.ZERO, 66.0 + sin(_anim_phase * 3.0) * 6.0, 0.0, TAU, 36, Color(0.98, 0.30, 0.36, 0.72), 4.0)
+	if is_boss and _boss_phase >= 2:
+		draw_arc(Vector2.ZERO, 56.0 + sin(_anim_phase * 2.0) * 4.0, 0.0, TAU, 32, Color(0.98, 0.45, 0.18, 0.45), 3.0)
 
 	# 蚀影标记（头顶紫色菱形）
 	if _void_stacks > 0:
@@ -205,8 +360,38 @@ func _draw() -> void:
 			var py := -_height - 14.0
 			draw_circle(Vector2(px, py), 4.8, Color(0.78, 0.42, 0.98, 0.95))
 
+	if enemy_type == "shield_beetle":
+		var fa := _facing_dir.angle()
+		var scol := Color(0.98, 0.92, 0.55, 0.95) if _shield_flash > 0.0 else Color(0.55, 0.88, 0.96, 0.86)
+		draw_arc(Vector2(0.0, -_height * 0.42), _hit_radius + 10.0, fa - 0.85, fa + 0.85, 16, scol, 6.5 if _shield_flash > 0.0 else 4.5)
+	if enemy_type == "totem":
+		var p := 1.0 - clampf(_ai_timer / 4.2, 0.0, 1.0)
+		draw_arc(Vector2(0.0, -8.0), _hit_radius * 1.15, 0.0, TAU, 24, Color(0.45, 0.94, 0.62, 0.35 + 0.50 * p), 2.5)
+		draw_arc(Vector2(0.0, -8.0), _hit_radius * (1.15 - 0.55 * p), 0.0, TAU, 24, Color(0.75, 1.0, 0.82, 0.45 * p), 2.0)
+	if enemy_type == "spore_mage":
+		draw_arc(Vector2(0.0, -_height * 0.48), _hit_radius * 1.18, 0.0, TAU, 24, Color(0.52, 0.92, 1.0, 0.55), 2.5)
+		for r_i in 3:
+			var ang := _anim_phase * 0.7 + float(r_i) * TAU / 3.0
+			var rpos := Vector2(cos(ang) * 34.0, -_height * 0.52 + sin(ang) * 14.0)
+			draw_circle(rpos, 4.2, Color(0.72, 0.50, 1.0, 0.90))
+	if enemy_type == "abyss_stalker":
+		draw_arc(Vector2(0.0, -6.0), _hit_radius * 0.95, 0.0, TAU, 20, Color(0.46, 0.88, 1.0, 0.55), 2.0)
+	if enemy_type == "boss_abyss":
+		draw_arc(Vector2.ZERO, 62.0 + sin(_anim_phase * 2.2) * 5.0, 0.0, TAU, 36, Color(0.36, 0.90, 1.0, 0.50), 3.2)
+
 	if _vuln_left > 0.0:
 		draw_arc(Vector2(0.0, -6.0), _hit_radius * 0.95, 0.0, TAU, 24, Color(0.80, 0.40, 0.98, 0.65), 2.0)
+
+	if (enemy_type == "mushroom" or enemy_type == "spore_mage") and _ai_timer < 0.35 and _stun_left <= 0.0:
+		var cp := 1.0 - maxf(0.0, _ai_timer) / 0.35
+		draw_arc(Vector2(0.0, -_height * 0.45), _hit_radius * (1.1 - 0.35 * cp), 0.0, TAU, 20, Color(0.95, 0.55, 0.98, 0.45 + 0.45 * cp), 2.6)
+
+	if not is_boss and hp > 0 and hp < max_hp:
+		var bw := 38.0
+		var by := -_height - 10.0
+		var ratio := clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0)
+		draw_rect(Rect2(-bw * 0.5 - 1.0, by - 1.0, bw + 2.0, 6.0), Color(0.04, 0.07, 0.12, 0.85))
+		draw_rect(Rect2(-bw * 0.5, by, bw * ratio, 4.0), Color(0.94, 0.34, 0.42, 0.95))
 
 
 func _run_ai(delta: float, hero: Node2D) -> void:
@@ -214,11 +399,14 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 	var dist := to_hero.length()
 	var dir := to_hero.normalized() if dist > 1.0 else Vector2.RIGHT
 	var cur_speed := _speed * (0.55 if _slow_left > 0.0 else 1.0)
+	_facing_dir = dir
 	_sprite.flip_h = dir.x > 0.0 if enemy_type == "sprout" else dir.x < 0.0
 
 	match enemy_type:
 		"sprout":
-			position += dir * cur_speed * delta
+			var hop_c := fmod(_anim_phase, PI) / PI
+			var surge := 0.35 if hop_c < 0.24 else (1.48 if hop_c < 0.80 else 0.45)
+			position += dir * cur_speed * surge * delta
 		"beetle":
 			if _dash_left > 0.0:
 				_dash_left = maxf(0.0, _dash_left - delta)
@@ -236,6 +424,16 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_telegraph_dir = dir
 					_telegraph_left = 0.45
 					_ai_timer = 2.0
+					Sfx.play("enemy_warn", -12.0)
+		"shield_beetle":
+			position += dir * cur_speed * delta
+		"totem":
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_ai_timer = 4.2
+				if get_tree().get_nodes_in_group("enemy").size() < 9:
+					var off := Vector2(randf_range(-70.0, 70.0), randf_range(-40.0, 40.0))
+					summon_requested.emit("sprout", global_position + off)
 		"mushroom":
 			if dist > 260.0:
 				position += dir * cur_speed * delta
@@ -273,6 +471,68 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 				else:
 					_fire_fan(dir.rotated(0.25), 10 if _boss_phase >= 2 else 8, TAU / (10.0 if _boss_phase >= 2 else 8.0), 195.0)
 					_ai_timer = 1.5 if _boss_phase >= 2 else 1.75
+				_boss_pattern += 1
+		"spore_mage":
+			if dist > 280.0:
+				position += dir * cur_speed * delta
+			elif dist < 170.0:
+				position -= dir * cur_speed * 0.75 * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_fire_fan(dir, 5, 0.25, 225.0)
+				_ai_timer = 1.85
+		"abyss_stalker":
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_dash_vel = _telegraph_dir * 330.0
+					_dash_left = 0.36
+					queue_redraw()
+				return
+			position += dir * cur_speed * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0 and dist < 340.0:
+				_telegraph_dir = dir
+				_telegraph_left = 0.38
+				Sfx.play("enemy_warn", -12.0)
+				_ai_timer = 1.55
+		"boss_abyss":
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_dash_vel = _telegraph_dir * (480.0 if _boss_phase >= 2 else 390.0)
+					_dash_left = 0.45
+					queue_redraw()
+				return
+			var move_mult := 1.32 if _boss_phase >= 2 else 1.0
+			position += dir * cur_speed * move_mult * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				var pat := _boss_pattern % 4
+				if pat == 0:
+					_fire_fan(dir, 11 if _boss_phase >= 2 else 8, 0.17, 250.0)
+					_ai_timer = 1.35 if _boss_phase >= 2 else 1.65
+				elif pat == 1:
+					_telegraph_dir = dir
+					_telegraph_left = 0.50
+					_ai_timer = 1.50 if _boss_phase >= 2 else 1.75
+				elif pat == 2:
+					_fire_fan(dir.rotated(0.22), 16 if _boss_phase >= 2 else 12, TAU / (16.0 if _boss_phase >= 2 else 12.0), 210.0)
+					_ai_timer = 1.45 if _boss_phase >= 2 else 1.70
+				else:
+					if _boss_phase >= 2 and get_tree().get_nodes_in_group("enemy").size() < 7:
+						summon_requested.emit("abyss_stalker", global_position + Vector2(-90.0, 50.0))
+					else:
+						_fire_fan(dir, 6, 0.24, 235.0)
+					_ai_timer = 1.55
 				_boss_pattern += 1
 
 
@@ -348,6 +608,14 @@ func add_void_stack(count := 1) -> void:
 				get_tree().current_scene.add_child(p)
 
 
+func apply_hit_stun(dur: float) -> void:
+	if is_boss:
+		return
+	_stun_left = maxf(_stun_left, dur)
+	_telegraph_left = 0.0
+	_dash_left = 0.0
+
+
 func take_damage(amount: int) -> void:
 	take_damage_ex(amount, 1.0)
 
@@ -370,6 +638,13 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 		return
 	var dmg := amount
 	var is_heavy := (amount >= 16 or knock_mult >= 1.4)
+	var hero_node := get_tree().get_first_node_in_group("hero") as Node2D
+	if enemy_type == "shield_beetle" and hero_node and knock_mult < 2.8:
+		var to_hero := (hero_node.global_position - global_position).normalized()
+		if to_hero.dot(_facing_dir) > 0.25:
+			dmg = maxi(1, roundi(float(dmg) * 0.5))
+			_shield_flash = 0.22
+			Sfx.play("parry", -7.0)
 	if _vuln_left > 0.0:
 		dmg = roundi(float(amount) * 1.2)
 		is_heavy = true
@@ -390,6 +665,10 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 		boss_hp_changed.emit(hp, max_hp)
 		if _boss_phase == 1 and hp > 0 and hp <= max_hp / 2:
 			_boss_phase = 2
+			_trigger_hitstop(0.08)
+			_flash_left = 0.28
+			Sfx.play("enemy_warn", -3.0)
+			boss_phase_changed.emit(2)
 			_fire_fan(Vector2.RIGHT, 12, TAU / 12.0, 185.0)
 			summon_requested.emit("sprout", global_position + Vector2(-120.0, -80.0))
 			summon_requested.emit("sprout", global_position + Vector2(-120.0, 80.0))
@@ -398,6 +677,7 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 
 
 func _die() -> void:
+	Sfx.play("enemy_die", -8.0)
 	var burst := Node2D.new()
 	burst.set_script(BURST_SCRIPT)
 	burst.global_position = global_position + Vector2(0.0, -_height * 0.35)
@@ -453,3 +733,25 @@ class FloatingDmg extends Node2D:
 			var out := Color(0.03, 0.06, 0.10, a * 0.92)
 			draw_string_outline(font, Vector2(-18.0, 0.0), _text, HORIZONTAL_ALIGNMENT_CENTER, 48, _sz, 4, out)
 			draw_string(font, Vector2(-18.0, 0.0), _text, HORIZONTAL_ALIGNMENT_CENTER, 48, _sz, col)
+
+
+class EnemyDustFX extends Node2D:
+	var _age := 0.0
+	var _dur := 0.22
+	var _r := 4.2
+
+	func _ready() -> void:
+		z_index = -1
+		_r = randf_range(3.2, 5.0)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		position.y -= 10.0 * delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var t := _age / _dur
+		draw_circle(Vector2.ZERO, _r * (0.65 + t * 0.65), Color(0.74, 0.82, 0.72, (1.0 - t) * 0.42))

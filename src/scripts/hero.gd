@@ -1,17 +1,17 @@
 extends Node2D
-## Hero：可复用的主角场景（支持 3 种森海法器、右键专属技、擦弹完美冲刺、灵泉水泡与 4 派系遗物）。
+## Hero：可复用的主角场景（方案 B 一体成帧手持武器版：支持 4 种森海法器、右键专属技、擦弹完美冲刺、灵泉水泡与 4 派系遗物）。
 
 signal fired(count: int)
 signal dashed
 signal skill_used
 
-const RIG_DIR := "res://assets/smoke/rig_hero"
-const RIG_HEIGHT := 855.0
+const POSE_DIR := "res://assets/smoke/hero_poses"
+const POSE_HEIGHT := 260.0
 const HERO_HEIGHT := 118.0
-const SCALE := HERO_HEIGHT / RIG_HEIGHT
+const SCALE := HERO_HEIGHT / POSE_HEIGHT
 const SHADOW_COLOR := Color(0x0B / 255.0, 0x1B / 255.0, 0x2B / 255.0)
-const ENTITY_TINT := Color(0.86, 0.91, 0.98, 1.0)
-const STEP_RATE := 8.5
+const ENTITY_TINT := Color(0.88, 0.92, 0.98, 1.0)
+const STEP_RATE := 12.0
 const DASH_DISTANCE := 120.0
 const DASH_TIME := 0.15
 const DASH_IFRAME := 0.2
@@ -20,35 +20,23 @@ const HIT_BURST_SCRIPT := preload("res://scripts/death_burst.gd")
 const HURT_OFFSET := Vector2(0.0, -28.0)
 const HURT_RADIUS := 9.0
 
-const LEG_R_POS := Vector2(-42, -265)
-const LEG_L_POS := Vector2(42, -265)
-const LEG_R_OFFSET := Vector2(-45, -12)
-const LEG_L_OFFSET := Vector2(-43, -12)
-const ARM_R_POS := Vector2(-74, -472)
-const ARM_L_POS := Vector2(74, -472)
-const ARM_R_OFFSET := Vector2(-105, -28)
-const ARM_L_OFFSET := Vector2(-30, -28)
-const TORSO_POS := Vector2(-158, -515)
-const HEAD_POS := Vector2(0, -502)
-const HEAD_OFFSET := Vector2(-180, -342)
-const PONYTAIL_ROOT := Vector2(85, -245)
-const PONYTAIL_IMG_OFFSET := Vector2(-46, -48)
-
 var _rig: Node2D
 var _shadow: Sprite2D
-var _leg_l: Node2D
-var _leg_r: Node2D
-var _arm_l: Node2D
-var _arm_r: Node2D
-var _head: Node2D
-var _ponytail: Node2D
-var _weapon_pivot: Node2D
-var _weapon_sprite: Sprite2D
+var _hero_sprite: Sprite2D
+var _tex_cache: Dictionary = {}
 var _cur_weapon_id := ""
+var _cur_pose_state := ""
+var _run_time := 0.0
+var _last_run_frame := -1
+var _last_step_half := 0
+var _dash_dust_cd := 0.0
+
 var _atk_anim_left := 0.0
 var _atk_anim_dur := 0.22
 var _atk_is_skill := false
 var _slash_dir := 1
+var _combo_step := 0
+var _combo_reset_left := 0.0
 var _last_aim := Vector2.LEFT
 var _phase := 0.0
 var _time := 0.0
@@ -91,31 +79,13 @@ func _build() -> void:
 	_rig.modulate = ENTITY_TINT
 	add_child(_rig)
 
-	_leg_r = _part("Leg_r", LEG_R_POS, LEG_R_OFFSET)
-	_rig.add_child(_leg_r)
-	_leg_l = _part("Leg_l", LEG_L_POS, LEG_L_OFFSET)
-	_rig.add_child(_leg_l)
-	_arm_r = _part("Arm_r", ARM_R_POS, ARM_R_OFFSET)
-	_rig.add_child(_arm_r)
-	_rig.add_child(_part("Torso", TORSO_POS))
-	_arm_l = _part("Arm_l", ARM_L_POS, ARM_L_OFFSET)
-	_arm_l.z_index = 2
-	_rig.add_child(_arm_l)
-	_weapon_pivot = Node2D.new()
-	_weapon_pivot.name = "WeaponGrip"
-	_weapon_pivot.position = Vector2(82.0, 150.0)
-	_weapon_pivot.z_index = 1
-	_arm_l.add_child(_weapon_pivot)
-	_weapon_sprite = Sprite2D.new()
-	_weapon_sprite.name = "HeldWeapon"
-	_weapon_pivot.add_child(_weapon_sprite)
-	_refresh_weapon_visual()
-	_head = _part("Head", HEAD_POS, HEAD_OFFSET)
-	_head.z_index = 3
-	_rig.add_child(_head)
-	_ponytail = _part("Ponytail", PONYTAIL_ROOT, PONYTAIL_IMG_OFFSET, true)
-	_ponytail.z_index = -1
-	_head.add_child(_ponytail)
+	_hero_sprite = Sprite2D.new()
+	_hero_sprite.name = "HeroPose"
+	_hero_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_hero_sprite.centered = true
+	# 360x320 画布，脚底统一锚在 y=306，故相对中心(160)偏移 -146 让脚底落在 y=0
+	_hero_sprite.offset = Vector2(0.0, -130.0)
+	_rig.add_child(_hero_sprite)
 
 	_hurt_core = HurtCore.new()
 	_hurt_core.position = HURT_OFFSET
@@ -127,6 +97,8 @@ func _build() -> void:
 	_dash_bar.z_index = 5
 	add_child(_dash_bar)
 
+	_refresh_weapon_visual(true)
+
 
 func _make_shadow_texture() -> Texture2D:
 	var height := 64
@@ -137,25 +109,47 @@ func _make_shadow_texture() -> Texture2D:
 			var ny := (y - (height - 1) * 0.5) / (height * 0.5)
 			var radius := sqrt(nx * nx + ny * ny)
 			var feather := 1.0 - smoothstep(0.55, 1.0, radius)
-			image.set_pixel(x, y, Color(SHADOW_COLOR.r, SHADOW_COLOR.g,
-					SHADOW_COLOR.b, 0.45 * feather))
+			var alpha := 0.45 * feather * feather
+			image.set_pixel(x, y, Color(SHADOW_COLOR.r, SHADOW_COLOR.g, SHADOW_COLOR.b, alpha))
 	return ImageTexture.create_from_image(image)
 
 
-func _part(part_name: String, pivot: Vector2, image_offset := Vector2.ZERO,
-		flip := false) -> Node2D:
-	var node := Node2D.new()
-	node.name = part_name
-	node.position = pivot
-	var sprite := Sprite2D.new()
-	sprite.name = "Sprite"
-	sprite.texture = _load_tex("%s/%s.png" % [RIG_DIR, part_name.to_lower()])
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.centered = false
-	sprite.flip_h = flip
-	sprite.position = image_offset
-	node.add_child(sprite)
-	return node
+func _get_pose_tex(pose_name: String) -> Texture2D:
+	if _tex_cache.has(pose_name):
+		return _tex_cache[pose_name]
+	var tex := _load_tex("%s/%s.png" % [POSE_DIR, pose_name])
+	_tex_cache[pose_name] = tex
+	return tex
+
+
+func _has_run_cycle(wid: String) -> bool:
+	return _get_pose_tex("hero_%s_run_0" % wid) != null
+
+
+func _refresh_weapon_visual(force := false) -> void:
+	if not _hero_sprite:
+		return
+	var wid: String = RunState.selected_weapon
+	var pose_state := "idle"
+	if wid == "forest_blade" and _atk_anim_left > 0.06:
+		pose_state = "slash"
+	elif _moving or _dash_left > 0.0:
+		if _has_run_cycle(wid):
+			var frame_idx: int = int(floor(_run_time * 11.0)) % 6
+			pose_state = "run_%d" % frame_idx
+		elif sin(_phase) >= -0.15:
+			pose_state = "walk"
+	if not force and wid == _cur_weapon_id and pose_state == _cur_pose_state:
+		return
+	_cur_weapon_id = wid
+	_cur_pose_state = pose_state
+	var pose_key := "hero_%s_%s" % [wid, pose_state]
+	var tex := _get_pose_tex(pose_key)
+	if not tex:
+		tex = _get_pose_tex("hero_%s_idle" % wid)
+	if not tex:
+		tex = _get_pose_tex("hero_dew_wand_idle")
+	_hero_sprite.texture = tex
 
 
 func _process(delta: float) -> void:
@@ -169,6 +163,9 @@ func _process(delta: float) -> void:
 		_dash_bar.update_cd(_dash_cd, RunState.dash_cooldown())
 	_hit_flash_left = maxf(0.0, _hit_flash_left - delta)
 	_atk_anim_left = maxf(0.0, _atk_anim_left - delta)
+	_combo_reset_left = maxf(0.0, _combo_reset_left - delta)
+	if _combo_reset_left <= 0.0:
+		_combo_step = 0
 	if _shake_left > 0.0:
 		_shake_left = maxf(0.0, _shake_left - delta)
 		var scene := get_tree().current_scene
@@ -217,7 +214,7 @@ func _process(delta: float) -> void:
 		var heal_fx := Node2D.new()
 		heal_fx.set_script(HIT_BURST_SCRIPT)
 		heal_fx.global_position = hurt_center()
-		heal_fx.base_color = Color(0.32, 0.88, 0.72)
+		heal_fx.base_color = Color(0.32, 0.94, 0.72)
 		get_tree().current_scene.add_child(heal_fx)
 
 	_update_facing(aim)
@@ -225,36 +222,27 @@ func _process(delta: float) -> void:
 
 
 func _aim_direction() -> Vector2:
-	var offset: Vector2 = InputRouter.aim_world - global_position
-	if offset.length() < 1.0:
+	var delta_v := InputRouter.aim_world - hurt_center()
+	if delta_v.length_squared() < 1.0:
 		return Vector2.RIGHT
-	return offset.normalized()
+	return delta_v.normalized()
 
 
 func _try_dash(move: Vector2, aim: Vector2) -> void:
-	if not InputRouter.dash_pressed:
+	if not InputRouter.dash_pressed or _dash_cd > 0.0 or _dash_left > 0.0:
 		return
-	if _dash_cd > 0.0 or _dash_left > 0.0:
-		return
-	_dash_dir = move.normalized() if move.length() > 0.01 else aim
+	_dash_dir = move.normalized() if move.length() > 0.1 else aim
 	_dash_left = DASH_TIME
 	_dash_cd = RunState.dash_cooldown()
-	if RunState.has_relic("dandelion"):
-		_dash_boost_left = 0.9
-	RunState.iframe_left = maxf(RunState.iframe_left, DASH_IFRAME + RunState.dash_iframe_bonus)
 	dashes_used += 1
-	Sfx.play("dash", -11.0)
-
+	RunState.grant_iframe(DASH_IFRAME)
+	Sfx.play("dash", -10.0)
 	if RunState.has_relic("aqua_bubble"):
 		_spawn_water_bubble(global_position)
-		if RunState.has_resonance("aqua", 4):
-			_spawn_water_bubble(global_position + _dash_dir.rotated(0.5) * 44.0)
-			_spawn_water_bubble(global_position + _dash_dir.rotated(-0.5) * 44.0)
-
 	var dash_fx := Node2D.new()
 	dash_fx.set_script(HIT_BURST_SCRIPT)
 	dash_fx.global_position = hurt_center()
-	dash_fx.base_color = Color(0.498, 0.890, 0.878)
+	dash_fx.base_color = Color(0.45, 0.92, 0.94)
 	get_tree().current_scene.add_child(dash_fx)
 	dashed.emit()
 
@@ -266,14 +254,14 @@ func _check_perfect_dash() -> void:
 	for b in get_tree().get_nodes_in_group("enemy_bullet"):
 		var bn := b as Node2D
 		if bn and is_instance_valid(bn) and bn.global_position.distance_to(hc) <= 44.0:
-			_perfect_dash_cd = 0.35
-			bn.queue_free()
+			_perfect_dash_cd = 1.1
+			_dash_boost_left = 1.6
 			_skill_cd = maxf(0.0, _skill_cd - 1.2)
 			Sfx.play("relic", -10.0)
 			var fx := Node2D.new()
 			fx.set_script(HIT_BURST_SCRIPT)
 			fx.global_position = hc
-			fx.base_color = Color(0.98, 0.84, 0.36)
+			fx.base_color = Color(0.95, 0.88, 0.42)
 			get_tree().current_scene.add_child(fx)
 			if RunState.has_relic("thorn_briar"):
 				_fire_thorn_ring()
@@ -290,16 +278,34 @@ func _try_shoot(aim: Vector2) -> void:
 	_atk_is_skill = false
 
 	var wid: String = RunState.selected_weapon
-	var hand_offset := Vector2(14.0 if aim.x >= 0.0 else -14.0, -46.0)
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
 	var b_col: Color = wcfg.get("color", Color(0.50, 0.90, 0.88))
 
 	if wid == "forest_blade":
-		_atk_anim_dur = 0.26
+		var step: int = _combo_step
+		_combo_step = (_combo_step + 1) % 3
+		_combo_reset_left = 0.95
+		var is_finisher := (step == 2)
+		_atk_anim_dur = 0.40 if is_finisher else 0.30
 		_atk_anim_left = _atk_anim_dur
-		_slash_dir = -_slash_dir
-		_perform_melee_slash(aim, 124.0, 1.35, RunState.light_damage(), 1.65, b_col, true)
+		_slash_dir = 1 if step != 1 else -1
+		var lunge := 28.0 if is_finisher else 14.0
+		position += aim * lunge
+		if walk_clamp_fn.is_valid():
+			position = walk_clamp_fn.call(position)
+		else:
+			position.x = clampf(position.x, move_bounds.position.x, move_bounds.end.x)
+			position.y = clampf(position.y, move_bounds.position.y, move_bounds.end.y)
+		var dmg_mult := 1.55 if is_finisher else (1.1 if step == 1 else 1.0)
+		var dmg_val: int = roundi(float(RunState.light_damage()) * dmg_mult)
+		var reach_val := 152.0 if is_finisher else 132.0
+		var arc_val := 1.65 if is_finisher else 1.38
+		var knock_val := 3.6 if is_finisher else 2.2
+		var stun_val := 0.42 if is_finisher else 0.25
+		var fx_col := Color(0.98, 0.84, 0.38) if is_finisher else b_col
+		_spawn_weapon_sweep(aim, reach_val, arc_val, dmg_val, knock_val, stun_val, fx_col, true, is_finisher)
 		shots_fired += 1
-		Sfx.play("dash", -8.0)
+		Sfx.play("slash_heavy" if is_finisher else "slash_light", -4.0 if is_finisher else -6.0)
 		fired.emit(1)
 		return
 
@@ -344,13 +350,12 @@ func _try_skill(aim: Vector2) -> void:
 	_atk_is_skill = true
 	_atk_anim_dur = 0.34
 	_atk_anim_left = _atk_anim_dur
-	var hand_offset := Vector2(14.0 if aim.x >= 0.0 else -14.0, -46.0)
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
 	var wid: String = RunState.selected_weapon
 
 	if wid == "forest_blade":
 		_slash_dir = -_slash_dir
-		var lunge := aim * 44.0
-		position += lunge
+		position += aim * 44.0
 		if walk_clamp_fn.is_valid():
 			position = walk_clamp_fn.call(position)
 		_perform_melee_slash(aim, 152.0, 2.75, roundi(float(RunState.light_damage()) * 2.1), 2.3, Color(0.45, 0.98, 0.78), true)
@@ -414,6 +419,25 @@ func _try_skill(aim: Vector2) -> void:
 	Sfx.play("relic", -8.0)
 
 
+func _spawn_weapon_sweep(aim: Vector2, reach: float, half_arc: float, dmg: int, knock: float, stun_dur: float, col: Color, clear_bullets: bool, is_finisher: bool) -> void:
+	var sw := MeleeWeaponSweep.new()
+	sw.owner_hero = self
+	sw.weapon_tex = _load_tex("res://assets/smoke/weapons/weapon_forest_blade.png")
+	sw.aim_angle = aim.angle()
+	sw.reach = reach
+	sw.half_arc = half_arc
+	sw.slash_dir = _slash_dir
+	sw.damage = dmg
+	sw.knock = knock
+	sw.stun_dur = stun_dur
+	sw.base_color = col
+	sw.clear_bullets = clear_bullets
+	sw.is_finisher = is_finisher
+	sw.burst_script = HIT_BURST_SCRIPT
+	sw.z_index = 7
+	get_tree().current_scene.add_child(sw)
+
+
 func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int, knock: float, col: Color, clear_bullets: bool) -> void:
 	var origin := hurt_center()
 	var fx := MeleeSlashFX.new()
@@ -426,6 +450,7 @@ func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int,
 	fx.z_index = 6
 	get_tree().current_scene.add_child(fx)
 
+	var hit_count := 0
 	for e in get_tree().get_nodes_in_group("enemy"):
 		var en := e as Node2D
 		if not en or not is_instance_valid(en):
@@ -436,12 +461,20 @@ func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int,
 		if dist <= reach + 24.0:
 			var ang_diff := absf(wrapf(to_e.angle() - aim.angle(), -PI, PI))
 			if ang_diff <= half_arc or dist < 38.0:
+				hit_count += 1
 				if en.has_method("take_damage_ex"):
 					en.take_damage_ex(dmg, knock)
 				elif en.has_method("take_damage"):
 					en.take_damage(dmg)
 				if RunState.has_relic("void_spores") and en.has_method("add_void_stack"):
 					en.add_void_stack(1)
+				var spark := Node2D.new()
+				spark.set_script(HIT_BURST_SCRIPT)
+				spark.global_position = ec
+				spark.base_color = col
+				get_tree().current_scene.add_child(spark)
+	if hit_count > 0:
+		_shake_left = maxf(_shake_left, 0.08)
 
 	if clear_bullets:
 		for eb in get_tree().get_nodes_in_group("enemy_bullet"):
@@ -462,38 +495,6 @@ func _spawn_muzzle_flash(pos: Vector2, col: Color, sc: float) -> void:
 	mf.scale_mult = sc
 	mf.z_index = 6
 	get_tree().current_scene.add_child(mf)
-
-
-func _refresh_weapon_visual() -> void:
-	if not _weapon_sprite or not _weapon_pivot:
-		return
-	_cur_weapon_id = RunState.selected_weapon
-	var path := "res://assets/smoke/weapons/weapon_%s.png" % _cur_weapon_id
-	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		tex = load(path) as Texture2D
-	if not tex:
-		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
-		if img:
-			tex = ImageTexture.create_from_image(img)
-	_weapon_sprite.texture = tex
-	_weapon_sprite.flip_h = _cur_weapon_id in ["tree_cannon", "forest_blade"]
-	_weapon_sprite.position = Vector2.ZERO
-	_weapon_pivot.rotation = 0.0
-	if _cur_weapon_id == "tree_cannon":
-		_weapon_sprite.scale = Vector2(1.02, 1.02)
-		_weapon_sprite.offset = Vector2(-84.0, -62.0)
-		_weapon_pivot.rotation = -0.65
-	elif _cur_weapon_id == "azure_bell":
-		_weapon_sprite.scale = Vector2(0.88, 0.88)
-		_weapon_sprite.offset = Vector2(0.0, -62.0)
-	elif _cur_weapon_id == "forest_blade":
-		_weapon_sprite.scale = Vector2(1.18, 1.18)
-		_weapon_sprite.offset = Vector2(-76.0, -80.0)
-		_weapon_pivot.rotation = -1.9
-	else:
-		_weapon_sprite.scale = Vector2(0.98, 0.98)
-		_weapon_sprite.offset = Vector2(-2.0, -82.0)
 
 
 func _fire_thorn_ring() -> void:
@@ -525,48 +526,95 @@ func _update_facing(aim: Vector2) -> void:
 
 
 func _animate(delta: float) -> void:
-	if _moving or _dash_left > 0.0:
-		_phase += delta * STEP_RATE
-	else:
-		_phase = lerpf(_phase, roundf(_phase / PI) * PI, delta * 6.0)
-
-	var swing := sin(_phase)
-	var idle := sin(_time * 2.0)
 	var active := _moving or _dash_left > 0.0
+	var wid: String = RunState.selected_weapon
+	var has_cycle := _has_run_cycle(wid)
+	if active:
+		var speed_mult := 1.45 if _dash_left > 0.0 else 1.0
+		_run_time += delta * speed_mult
+		_phase += delta * STEP_RATE * speed_mult
+		if has_cycle:
+			var rf: int = int(floor(_run_time * 11.0)) % 6
+			if rf != _last_run_frame:
+				_last_run_frame = rf
+				if rf == 1 or rf == 4:
+					_spawn_walk_dust()
+		else:
+			var step_half: int = int(floor(_phase / PI))
+			if step_half != _last_step_half:
+				_last_step_half = step_half
+				_spawn_walk_dust()
+		if _dash_left > 0.0:
+			_dash_dust_cd -= delta
+			if _dash_dust_cd <= 0.0:
+				_dash_dust_cd = 0.045
+				_spawn_walk_dust()
+	else:
+		_run_time = 0.0
+		_last_run_frame = -1
+		_phase = lerpf(_phase, roundf(_phase / PI) * PI, delta * 10.0)
+	_refresh_weapon_visual(false)
 
-	_leg_l.rotation = swing * 0.42 if active else 0.0
-	_leg_r.rotation = -swing * 0.42 if active else 0.0
-	if RunState.selected_weapon != _cur_weapon_id:
-		_refresh_weapon_visual()
+	var breath := 1.0 + sin(_time * 2.4) * 0.014
+	var hop := absf(sin(_phase)) if active else 0.0
+	var dir_sign := -1.0 if _rig.scale.x < 0.0 else 1.0
+	var bob := 0.0
+	var walk_tilt := 0.0
+	var sx_mult := 1.0
+	var sy_mult := breath
+	if active:
+		if has_cycle:
+			# 6帧序列已自带迈腿与摆臂起伏，仅保留极轻微自然奔跑前倾与2px微幅起伏
+			var rf_phase := (_run_time * 11.0) * (TAU / 3.0)
+			bob = -absf(sin(rf_phase)) * 2.2
+			walk_tilt = -0.025 * dir_sign
+			sy_mult = 1.0
+		else:
+			bob = -hop * 9.5
+			walk_tilt = sin(_phase) * 0.075 - 0.055 * dir_sign
+			sx_mult = 1.0 + (0.045 - 0.095 * hop)
+			sy_mult = 1.0 - 0.045 + 0.105 * hop
+
+	var pos_off := Vector2(0.0, bob)
+	var rot_off := walk_tilt
+
+	if _shadow:
+		var base_w := HERO_HEIGHT * 0.62
+		var sh_shrink := 0.06 * hop if has_cycle else 0.16 * hop
+		var sh_s := (base_w / 256.0) * (1.0 - sh_shrink)
+		_shadow.scale = Vector2(sh_s, sh_s)
+		_shadow.modulate.a = 1.0 - (0.10 * hop if has_cycle else 0.25 * hop)
+
 	if _atk_anim_left > 0.0:
 		var p := 1.0 - (_atk_anim_left / maxf(0.01, _atk_anim_dur))
-		var base_aim_rot := 1.45 - clampf(_last_aim.y, -0.85, 0.85) * 0.65
+		var kick := sin(p * PI)
 		if _cur_weapon_id == "forest_blade":
-			var sweep_a := base_aim_rot + 1.05 * float(_slash_dir)
-			var sweep_b := base_aim_rot - 1.15 * float(_slash_dir)
-			_arm_l.rotation = lerpf(sweep_a, sweep_b, minf(1.0, p * 1.45))
+			# 两段节奏：前22%蓄力后仰 -> 中段猛劈前倾 -> 尾段回稳
+			if p < 0.22:
+				var w := sin((p / 0.22) * PI * 0.5)
+				sx_mult = 1.0 + 0.06 * w
+				sy_mult = 1.0 - 0.06 * w
+				pos_off.x += 5.0 * w * dir_sign
+				rot_off += 0.11 * w * dir_sign
+			else:
+				var s := sin(((p - 0.22) / 0.78) * PI)
+				sx_mult = 1.0 + 0.11 * s
+				sy_mult = 1.0 - 0.08 * s
+				pos_off.x -= 10.0 * s * dir_sign
+				rot_off += -0.14 * s * dir_sign
 		elif _cur_weapon_id == "tree_cannon":
-			_arm_l.rotation = base_aim_rot + (0.48 if _atk_is_skill else 0.32) * sin(p * PI)
-		elif _cur_weapon_id == "azure_bell":
-			_arm_l.rotation = base_aim_rot + sin(p * TAU * 2.5) * 0.36
+			sx_mult = 1.0 + 0.06 * kick
+			sy_mult = 1.0 - 0.06 * kick
+			pos_off.x += 5.0 * kick * dir_sign
+			rot_off += 0.07 * kick * dir_sign
 		else:
-			_arm_l.rotation = base_aim_rot - 0.38 * sin(p * PI)
-		_arm_r.rotation = -0.38 if active else -0.32
-	elif active:
-		_arm_l.rotation = 0.38 - swing * 0.35
-		_arm_r.rotation = -0.35 + swing * 0.35
-	else:
-		_arm_l.rotation = 0.34 + idle * 0.02
-		_arm_r.rotation = -0.32 - idle * 0.02
+			sx_mult = 1.0 + 0.04 * kick
+			sy_mult = 1.0 - 0.04 * kick
+			rot_off += -0.05 * kick * dir_sign
 
-	var ponytail_target := sin(_phase - 0.9) * 0.12 if active else idle * 0.03
-	_head.rotation = sin(_phase) * 0.03 if active else idle * 0.015
-	_ponytail.rotation = lerpf(_ponytail.rotation, ponytail_target, minf(1.0, delta * 10.0))
-
-	var breath := 1.0 + sin(_time * 2.2) * 0.012
-	var bob := -absf(sin(_phase)) * 2.2 if active else 0.0
-	_rig.scale.y = SCALE * breath
-	_rig.position.y = bob
+	_rig.scale = Vector2((-SCALE if _rig.scale.x < 0.0 else SCALE) * sx_mult, SCALE * sy_mult)
+	_rig.position = pos_off
+	_rig.rotation = rot_off
 
 	var mod := ENTITY_TINT
 	if _hit_flash_left > 0.0:
@@ -586,16 +634,14 @@ func take_hit(amount: int) -> bool:
 		return false
 	var hit := RunState.take_damage(amount)
 	if hit:
-		Sfx.play("hurt", -8.0)
 		_hit_flash_left = 0.16
 		_shake_left = 0.12
+		Sfx.play("hurt", -7.0)
 		var burst := Node2D.new()
 		burst.set_script(HIT_BURST_SCRIPT)
 		burst.global_position = hurt_center()
-		burst.base_color = Color(0.95, 0.38, 0.42)
+		burst.base_color = Color(0.95, 0.38, 0.45)
 		get_tree().current_scene.add_child(burst)
-		if RunState.has_relic("thorn_briar"):
-			_fire_thorn_ring()
 	return hit
 
 
@@ -604,7 +650,10 @@ func _load_tex(res_path: String) -> Texture2D:
 		var res := load(res_path) as Texture2D
 		if res:
 			return res
-	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(res_path) and not FileAccess.file_exists(abs_path):
+		return null
+	var img := Image.load_from_file(abs_path)
 	if img:
 		return ImageTexture.create_from_image(img)
 	return null
@@ -632,9 +681,9 @@ class HurtCore extends Node2D:
 		var outer_a := 0.04 if invuln else 0.11
 		var mid_a := 0.06 if invuln else 0.18
 		var dot_a := 0.10 if invuln else 0.38
-		draw_circle(Vector2.ZERO, 11.0 * pulse, Color(0.498, 0.890, 0.878, outer_a))
-		draw_circle(Vector2.ZERO, 6.5 * pulse, Color(0.68, 0.95, 0.96, mid_a))
-		draw_circle(Vector2.ZERO, 2.2, Color(0.95, 1.0, 1.0, dot_a))
+		draw_circle(Vector2.ZERO, 13.0 * pulse, Color(0.55, 0.94, 0.96, outer_a))
+		draw_circle(Vector2.ZERO, 8.2 * pulse, Color(0.68, 0.98, 0.98, mid_a))
+		draw_circle(Vector2.ZERO, 3.2, Color(0.95, 1.0, 1.0, dot_a))
 
 
 class DashBar extends Node2D:
@@ -642,15 +691,15 @@ class DashBar extends Node2D:
 	var _cooling := false
 
 	func update_cd(left: float, total: float) -> void:
-		_cooling = left > 0.0
+		_cooling = left > 0.02
 		_ratio = clampf(1.0 - (left / maxf(0.01, total)), 0.0, 1.0)
-		visible = _cooling
-		if _cooling:
-			queue_redraw()
+		queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(-18.0, 0.0, 36.0, 5.0), Color(0.043, 0.106, 0.169, 0.85))
-		draw_rect(Rect2(-17.0, 1.0, 34.0 * _ratio, 3.0), Color(0.498, 0.890, 0.878, 0.95))
+		if not _cooling:
+			return
+		draw_rect(Rect2(-18.0, 0.0, 36.0, 4.0), Color(0.03, 0.08, 0.14, 0.72))
+		draw_rect(Rect2(-17.0, 1.0, 34.0 * _ratio, 2.0), Color(0.42, 0.90, 0.94, 0.92))
 
 
 class OrbitOrb extends Node2D:
@@ -676,25 +725,22 @@ class OrbitOrb extends Node2D:
 				bn.queue_free()
 		for k in _hit_cd.keys():
 			_hit_cd[k] = float(_hit_cd[k]) - delta
-			if float(_hit_cd[k]) <= 0.0:
-				_hit_cd.erase(k)
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var en := e as Node2D
-			if en and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 44.0:
+			if en and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 36.0:
 				var iid := en.get_instance_id()
-				if not _hit_cd.has(iid):
-					_hit_cd[iid] = 0.45
+				if float(_hit_cd.get(iid, 0.0)) <= 0.0:
+					_hit_cd[iid] = 0.35
 					if en.has_method("take_damage_ex"):
 						en.take_damage_ex(damage, 0.8)
-					if RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
-						RunState.room_siphon_used = true
-						RunState.grant_shield(1)
+					elif en.has_method("take_damage"):
+						en.take_damage(damage)
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_circle(Vector2.ZERO, 15.0, Color(0.48, 0.80, 0.98, 0.25))
-		draw_circle(Vector2.ZERO, 8.0, Color(0.62, 0.88, 1.0, 0.9))
-		draw_circle(Vector2.ZERO, 3.5, Color(0.96, 1.0, 1.0, 1.0))
+		draw_circle(Vector2.ZERO, 14.0, Color(0.45, 0.88, 0.98, 0.25))
+		draw_circle(Vector2.ZERO, 8.0, Color(0.55, 0.96, 1.0, 0.85))
+		draw_circle(Vector2.ZERO, 4.0, Color(1.0, 1.0, 1.0, 0.95))
 
 
 class WaterBubble extends Node2D:
@@ -704,20 +750,22 @@ class WaterBubble extends Node2D:
 
 	func _ready() -> void:
 		add_to_group("water_bubble")
-		z_index = -3
+		z_index = 2
 
 	func _process(delta: float) -> void:
 		if _done:
 			return
 		_life -= delta
-		queue_redraw()
 		if _life <= 0.0:
 			trigger_detonate(false)
+		else:
+			queue_redraw()
 
-	func trigger_detonate(by_bullet: bool) -> void:
+	func trigger_detonate(boosted: bool) -> void:
 		if _done:
 			return
 		_done = true
+		var dmg := roundi(float(damage) * (1.6 if boosted else 1.0))
 		var rad := 135.0 if RunState.has_relic("duo_aqua_thorn") else 95.0
 		var hit_any := false
 		for e in get_tree().get_nodes_in_group("enemy"):
@@ -725,45 +773,43 @@ class WaterBubble extends Node2D:
 			if en and is_instance_valid(en) and en.global_position.distance_to(global_position) <= rad:
 				hit_any = true
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(damage, 0.6)
-				if RunState.has_resonance("aqua", 2) and en.has_method("apply_slow"):
-					en.apply_slow(2.2)
-		if hit_any and RunState.has_relic("duo_aqua_thorn") and randf() < 0.35:
-			RunState.grant_shield(1)
-		if by_bullet and RunState.has_relic("duo_prism_bubble"):
-			for k in 4:
+					en.take_damage_ex(dmg, 1.2)
+				elif en.has_method("take_damage"):
+					en.take_damage(dmg)
+				if en.has_method("apply_slow"):
+					en.apply_slow(1.6)
+		if RunState.has_relic("duo_aqua_thorn") and hit_any:
+			for i in 4:
 				var p := PROJECTILE.instantiate()
-				p.direction = Vector2.RIGHT.rotated(TAU * float(k) / 4.0)
-				p.speed = 440.0
-				p.damage = maxi(5, roundi(float(damage) * 0.65))
-				p.life = 0.85
-				p.homing_strength = 5.0
-				p.bullet_color = Color(0.42, 0.92, 0.98)
-				p.bullet_radius = 4.4
-				p.global_position = global_position + Vector2(0.0, -24.0)
+				p.direction = Vector2.RIGHT.rotated(TAU * float(i) / 4.0)
+				p.damage = maxi(6, roundi(float(dmg) * 0.55))
+				p.speed = 460.0
+				p.life = 0.6
+				p.bullet_color = Color(0.38, 0.94, 0.68)
+				p.bullet_radius = 4.6
+				p.global_position = global_position
 				get_tree().current_scene.add_child(p)
 		var fx := Node2D.new()
 		fx.set_script(HIT_BURST_SCRIPT)
-		fx.global_position = global_position + Vector2(0.0, -14.0)
-		fx.base_color = Color(0.36, 0.88, 0.95)
+		fx.global_position = global_position
+		fx.base_color = Color(0.45, 0.94, 0.96)
 		get_tree().current_scene.add_child(fx)
-		Sfx.play("hit", -11.0)
 		queue_free()
 
 	func _draw() -> void:
 		var pulse := 1.0 + sin(_life * 14.0) * 0.08
-		draw_circle(Vector2(0.0, -14.0), 22.0 * pulse, Color(0.36, 0.88, 0.95, 0.28))
-		draw_arc(Vector2(0.0, -14.0), 22.0 * pulse, 0.0, TAU, 24, Color(0.65, 0.96, 1.0, 0.78), 2.0)
+		draw_circle(Vector2.ZERO, 22.0 * pulse, Color(0.40, 0.90, 0.96, 0.22))
+		draw_arc(Vector2.ZERO, 20.0 * pulse, 0.0, TAU, 28, Color(0.68, 0.98, 1.0, 0.72), 2.2)
 
 
 class MeleeSlashFX extends Node2D:
 	var aim_angle := 0.0
-	var reach := 124.0
-	var half_arc := 1.35
+	var reach := 134.0
+	var half_arc := 1.42
 	var slash_dir := 1
 	var base_color := Color(0.38, 0.96, 0.72)
-	var _life := 0.18
-	var _max_life := 0.18
+	var _life := 0.24
+	var _max_life := 0.24
 
 	func _process(delta: float) -> void:
 		_life -= delta
@@ -774,12 +820,19 @@ class MeleeSlashFX extends Node2D:
 
 	func _draw() -> void:
 		var t := 1.0 - (_life / _max_life)
-		var alpha := 1.0 - t * t
-		var r := lerpf(reach * 0.65, reach, minf(1.0, t * 1.6))
-		var a0 := aim_angle - half_arc
-		var a1 := aim_angle + half_arc
-		draw_arc(Vector2.ZERO, r, a0, a1, 22, Color(base_color.r, base_color.g, base_color.b, alpha * 0.85), 14.0 * (1.0 - t * 0.5))
-		draw_arc(Vector2.ZERO, r - 6.0, a0 + 0.12, a1 - 0.12, 22, Color(1.0, 1.0, 1.0, alpha * 0.9), 5.0)
+		var alpha := 1.0 - pow(t, 1.8)
+		var sweep := minf(1.0, t * 2.4)
+		var tail := maxf(0.0, (t - 0.18) * 1.15)
+		var r := lerpf(reach * 0.72, reach, minf(1.0, t * 1.8))
+		var start_a := aim_angle - half_arc * float(slash_dir)
+		var end_a := aim_angle + half_arc * float(slash_dir)
+		var cur_tail := lerpf(start_a, end_a, tail)
+		var cur_head := lerpf(start_a, end_a, sweep)
+		var a0 := minf(cur_tail, cur_head)
+		var a1 := maxf(cur_tail, cur_head)
+		if a1 - a0 > 0.04:
+			draw_arc(Vector2.ZERO, r, a0, a1, 26, Color(base_color.r, base_color.g, base_color.b, alpha * 0.88), 22.0 * (1.0 - t * 0.45))
+			draw_arc(Vector2.ZERO, r - 7.0, a0 + 0.08, a1 - 0.08, 26, Color(1.0, 1.0, 1.0, alpha * 0.95), 7.0 * (1.0 - t * 0.35))
 
 
 class MuzzleFlashFX extends Node2D:
@@ -800,3 +853,163 @@ class MuzzleFlashFX extends Node2D:
 		var r := 16.0 * scale_mult * (0.6 + 0.6 * (1.0 - alpha))
 		draw_circle(Vector2.ZERO, r, Color(base_color.r, base_color.g, base_color.b, alpha * 0.55))
 		draw_circle(Vector2.ZERO, r * 0.45, Color(1.0, 1.0, 1.0, alpha * 0.9))
+
+
+func _spawn_walk_dust() -> void:
+	var scene := get_tree().current_scene
+	if not scene:
+		return
+	var dust := WalkDustFX.new()
+	dust.position = global_position + Vector2(randf_range(-8.0, 8.0), randf_range(-3.0, 2.0))
+	dust.drift = Vector2(-InputRouter.move.x * 18.0 + randf_range(-8.0, 8.0), -10.0)
+	scene.add_child(dust)
+
+
+class WalkDustFX extends Node2D:
+	var drift := Vector2(0.0, -10.0)
+	var _age := 0.0
+	var _dur := 0.24
+	var _r := 4.8
+
+	func _ready() -> void:
+		z_index = -1
+		_r = randf_range(3.8, 5.6)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		position += drift * delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var t := _age / _dur
+		var a := (1.0 - t) * 0.48
+		draw_circle(Vector2.ZERO, _r * (0.7 + t * 0.7), Color(0.76, 0.84, 0.74, a))
+
+
+class MeleeWeaponSweep extends Node2D:
+	var owner_hero: Node2D
+	var weapon_tex: Texture2D
+	var aim_angle := 0.0
+	var reach := 132.0
+	var half_arc := 1.38
+	var slash_dir := 1
+	var damage := 24
+	var knock := 2.2
+	var stun_dur := 0.25
+	var base_color := Color(0.38, 0.96, 0.72)
+	var clear_bullets := true
+	var is_finisher := false
+	var burst_script: Script
+
+	var _age := 0.0
+	var _dur := 0.22
+	var _hit_ids := {}
+	var _trail_angles: Array[float] = []
+
+	func _ready() -> void:
+		_dur = 0.28 if is_finisher else 0.21
+		if owner_hero and is_instance_valid(owner_hero):
+			global_position = owner_hero.global_position + Vector2(0.0, -34.0)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		if owner_hero and is_instance_valid(owner_hero):
+			global_position = owner_hero.global_position + Vector2(0.0, -34.0)
+		var t := _age / _dur
+		var sweep_p := minf(1.0, t / 0.65)
+		var eased := 1.0 - pow(1.0 - sweep_p, 2.4)
+		var start_a := aim_angle - half_arc * float(slash_dir)
+		var end_a := aim_angle + half_arc * float(slash_dir)
+		var cur_a := lerpf(start_a, end_a, eased)
+		_trail_angles.append(cur_a)
+		if _trail_angles.size() > 5:
+			_trail_angles.remove_at(0)
+
+		if sweep_p <= 1.0:
+			_check_sweep_hits(cur_a)
+		queue_redraw()
+
+	func _check_sweep_hits(blade_angle: float) -> void:
+		var scene := get_tree().current_scene
+		if not scene:
+			return
+		var hit_any := false
+		var blade_window := 0.65
+		for e in get_tree().get_nodes_in_group("enemy"):
+			var en := e as Node2D
+			if not en or not is_instance_valid(en):
+				continue
+			var iid := en.get_instance_id()
+			if _hit_ids.has(iid):
+				continue
+			var ec: Vector2 = en.global_position + Vector2(0.0, -30.0)
+			var to_e := ec - global_position
+			var dist := to_e.length()
+			if dist <= reach + 24.0:
+				var ang_diff := absf(wrapf(to_e.angle() - blade_angle, -PI, PI))
+				if ang_diff <= blade_window or dist < 38.0:
+					_hit_ids[iid] = true
+					hit_any = true
+					if en.has_method("apply_hit_stun"):
+						en.apply_hit_stun(stun_dur)
+					if en.has_method("take_damage_ex"):
+						en.take_damage_ex(damage, knock)
+					elif en.has_method("take_damage"):
+						en.take_damage(damage)
+					if RunState.has_relic("void_spores") and en.has_method("add_void_stack"):
+						en.add_void_stack(1)
+					if burst_script:
+						var spark := Node2D.new()
+						spark.set_script(burst_script)
+						spark.global_position = ec
+						spark.base_color = base_color
+						scene.add_child(spark)
+		if hit_any:
+			Sfx.play("melee_hit", -3.0 if is_finisher else -5.0)
+			if owner_hero and is_instance_valid(owner_hero):
+				owner_hero._shake_left = maxf(owner_hero._shake_left, 0.11 if is_finisher else 0.07)
+
+		if clear_bullets:
+			for eb in get_tree().get_nodes_in_group("enemy_bullet"):
+				var bn := eb as Node2D
+				if not bn or not is_instance_valid(bn):
+					continue
+				var to_b := bn.global_position - global_position
+				if to_b.length() <= reach + 16.0:
+					var b_diff := absf(wrapf(to_b.angle() - blade_angle, -PI, PI))
+					if b_diff <= blade_window:
+						bn.queue_free()
+						Sfx.play("parry", -9.0)
+
+	func _draw() -> void:
+		var t := _age / _dur
+		var fade := 1.0 - pow(maxf(0.0, (t - 0.45) / 0.55), 1.6)
+		var start_a := aim_angle - half_arc * float(slash_dir)
+		var cur_a := _trail_angles[_trail_angles.size() - 1] if _trail_angles.size() > 0 else start_a
+		var a0 := minf(start_a, cur_a)
+		var a1 := maxf(start_a, cur_a)
+		var r := reach * (0.94 if not is_finisher else 1.02)
+		if a1 - a0 > 0.05:
+			draw_arc(Vector2.ZERO, r * 0.86, a0, a1, 24, Color(base_color.r, base_color.g, base_color.b, 0.52 * fade), 24.0 if is_finisher else 16.0)
+			draw_arc(Vector2.ZERO, r * 0.90, a0, a1, 24, Color(1.0, 1.0, 1.0, 0.85 * fade), 5.0 if is_finisher else 3.5)
+
+		if weapon_tex:
+			var tex_size := weapon_tex.get_size()
+			var sc := (reach * 0.84) / maxf(1.0, tex_size.y)
+			if is_finisher:
+				sc *= 1.18
+			for idx in _trail_angles.size():
+				var ang := _trail_angles[idx]
+				var is_head := (idx == _trail_angles.size() - 1)
+				var a_mult := fade if is_head else (0.14 * float(idx + 1) / float(_trail_angles.size()) * fade)
+				var dir_v := Vector2.RIGHT.rotated(ang)
+				draw_set_transform(dir_v * 20.0, ang + PI * 0.5, Vector2(sc, sc))
+				var tint := Color(1.0, 1.0, 1.0, a_mult) if is_head else Color(base_color.r, base_color.g, base_color.b, a_mult)
+				draw_texture(weapon_tex, Vector2(-tex_size.x * 0.5, -tex_size.y * 0.78), tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

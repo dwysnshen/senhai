@@ -14,6 +14,10 @@ var _stats_label: Label
 var _cards := {}
 var _weapon_btns := {}
 var _entering := false
+var _codex_btn: Button
+var _codex_modal: Control
+var _codex_title: Label
+var _codex_body: RichTextLabel
 
 
 func _ready() -> void:
@@ -174,6 +178,15 @@ func _build_ui() -> void:
 	start_btn.pressed.connect(_start_run)
 	add_child(start_btn)
 
+	_codex_btn = Button.new()
+	_codex_btn.position = Vector2(740, 628)
+	_codex_btn.size = Vector2(220, 52)
+	_codex_btn.text = "森海图鉴（0/25）"
+	_codex_btn.z_index = 22
+	_codex_btn.pressed.connect(func() -> void: _open_codex("relics"))
+	add_child(_codex_btn)
+	_build_codex_modal()
+
 	var hint := Label.new()
 	hint.position = Vector2(24, 688)
 	hint.text = "WASD 移动 · 左键射击 · 右键/Q 专属技 · 空格冲刺 · 选好法器走进下方光门出发"
@@ -211,6 +224,10 @@ func _refresh_ui() -> void:
 			btn.text = "升级(%d)" % cost
 			btn.disabled = (SaveState.spores_bank < cost)
 	_refresh_weapon_btns()
+	if _codex_btn:
+		var total_codex := RelicDB.RELICS.size() + RelicDB.DUOS.size() + 9
+		var unlocked_codex := SaveState.unlocked_relics.size() + SaveState.unlocked_enemies.size()
+		_codex_btn.text = "森海图鉴（%d/%d）" % [unlocked_codex, total_codex]
 
 
 func _process(_delta: float) -> void:
@@ -278,3 +295,113 @@ func _load_tex(res_path: String) -> Texture2D:
 	if img:
 		return ImageTexture.create_from_image(img)
 	return null
+
+
+func _build_codex_modal() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 25
+	add_child(layer)
+
+	_codex_modal = Control.new()
+	_codex_modal.size = Vector2(1280, 720)
+	_codex_modal.visible = false
+	layer.add_child(_codex_modal)
+
+	var dim := ColorRect.new()
+	dim.size = Vector2(1280, 720)
+	dim.color = Color(0.02, 0.05, 0.09, 0.84)
+	_codex_modal.add_child(dim)
+
+	var panel := ColorRect.new()
+	panel.position = Vector2(150, 64)
+	panel.size = Vector2(980, 592)
+	panel.color = Color(0.055, 0.118, 0.184, 0.96)
+	_codex_modal.add_child(panel)
+
+	_codex_title = Label.new()
+	_codex_title.position = Vector2(180, 82)
+	_codex_title.size = Vector2(500, 32)
+	_codex_title.add_theme_font_size_override("font_size", 22)
+	_codex_title.add_theme_color_override("font_color", Color(0.95, 0.88, 0.56))
+	_codex_modal.add_child(_codex_title)
+
+	var tab_r := Button.new()
+	tab_r.position = Vector2(690, 80)
+	tab_r.size = Vector2(120, 36)
+	tab_r.text = "圣物图鉴"
+	tab_r.pressed.connect(func() -> void: _open_codex("relics"))
+	_codex_modal.add_child(tab_r)
+
+	var tab_e := Button.new()
+	tab_e.position = Vector2(822, 80)
+	tab_e.size = Vector2(120, 36)
+	tab_e.text = "怪物图鉴"
+	tab_e.pressed.connect(func() -> void: _open_codex("enemies"))
+	_codex_modal.add_child(tab_e)
+
+	var close_b := Button.new()
+	close_b.position = Vector2(970, 80)
+	close_b.size = Vector2(120, 36)
+	close_b.text = "关闭"
+	close_b.pressed.connect(func() -> void: _codex_modal.visible = false)
+	_codex_modal.add_child(close_b)
+
+	_codex_body = RichTextLabel.new()
+	_codex_body.position = Vector2(180, 132)
+	_codex_body.size = Vector2(920, 498)
+	_codex_body.bbcode_enabled = true
+	_codex_body.add_theme_font_size_override("normal_font_size", 15)
+	_codex_modal.add_child(_codex_body)
+
+
+func _open_codex(tab: String) -> void:
+	if not _codex_modal:
+		return
+	_codex_modal.visible = true
+	var lines: Array[String] = []
+	if tab == "relics":
+		var total := RelicDB.RELICS.size() + RelicDB.DUOS.size()
+		var unlocked_cnt := 0
+		for k in RelicDB.RELICS.keys():
+			var rid: String = str(k)
+			var info: Dictionary = RelicDB.RELICS[rid]
+			var got := SaveState.unlocked_relics.has(rid)
+			if got:
+				unlocked_cnt += 1
+				lines.append("[color=#7FE3E0]■ %s[/color]（%s）— %s" % [info["name"], info["tag"], info["desc"]])
+			else:
+				lines.append("[color=#556B7A]□ ???（%s · 局内拾取解锁）[/color]" % info["tag"])
+		lines.append("")
+		lines.append("[color=#E8A24B]—— 双修融合技 ——[/color]")
+		for dk in RelicDB.DUOS.keys():
+			var did: String = str(dk)
+			var dinfo: Dictionary = RelicDB.DUOS[did]
+			var dgot := SaveState.unlocked_relics.has(did)
+			if dgot:
+				unlocked_cnt += 1
+				lines.append("[color=#F6C453]★ %s[/color]（%s）— %s" % [dinfo["name"], dinfo["tag"], dinfo["desc"]])
+			else:
+				lines.append("[color=#556B7A]☆ ???（%s · 局内双修解锁）[/color]" % dinfo["tag"])
+		_codex_title.text = "森海圣物图鉴（已解锁 %d / %d）" % [unlocked_cnt, total]
+	else:
+		var enemies := [
+			{"id": "sprout", "name": "幼苗虫", "hp": "18 HP", "tip": "蓄力扑跃近战，落地后有短暂硬直"},
+			{"id": "beetle", "name": "荧甲虫", "hp": "24 HP", "tip": "高频爬行逼近并直线红线冲锋"},
+			{"id": "mushroom", "name": "孢子菌", "hp": "48 HP", "tip": "紫光蓄力后喷吐三连散射毒弹"},
+			{"id": "shield_beetle", "name": "盾甲精英", "hp": "52 HP", "tip": "正面晶木盾格挡 50% 伤害，绕后或重击可破盾"},
+			{"id": "totem", "name": "召唤图腾", "hp": "56 HP", "tip": "固定于场地，每 4.2 秒召唤一只幼苗虫，需优先拆除"},
+			{"id": "guard", "name": "第1层守卫 · 古树石傀儡", "hp": "360 HP", "tip": "半血进入狂暴二阶段，强化弹幕与冲锋并召唤小怪"},
+			{"id": "spore_mage", "name": "幽沼法师（第2层）", "hp": "46 HP", "tip": "保持中距走位并喷吐 5 枚扇形幽沼毒弹"},
+			{"id": "abyss_stalker", "name": "深渊潜行者（第2层）", "hp": "38 HP", "tip": "高速逼近后短蓄力极速冲锋突袭"},
+			{"id": "boss_abyss", "name": "第2层守卫 · 荧光幽沼主宰", "hp": "520 HP", "tip": "四套弹幕/冲锋循环，半血后召唤深渊潜行者"},
+		]
+		var ecnt := 0
+		for e in enemies:
+			var got := SaveState.unlocked_enemies.has(e["id"])
+			if got:
+				ecnt += 1
+				lines.append("[color=#7FE3E0]■ %s[/color]（%s）— %s" % [e["name"], e["hp"], e["tip"]])
+			else:
+				lines.append("[color=#556B7A]□ ???（击败后解锁图鉴）[/color]")
+		_codex_title.text = "森海怪物图鉴（已遭遇 %d / %d）" % [ecnt, enemies.size()]
+	_codex_body.text = "\n".join(lines)

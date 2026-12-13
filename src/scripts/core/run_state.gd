@@ -28,6 +28,8 @@ var shield := 0
 var iframe_left := 0.0
 var potions := 0
 var combat_rooms_cleared := 0
+var enemies_killed := 0
+var run_elapsed := 0.0
 var relics: Array[String] = []
 var faction_counts := {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
 var room_siphon_used := false
@@ -79,6 +81,8 @@ func reset_run() -> void:
 	crit_chance = 0.0
 	potions = 0
 	combat_rooms_cleared = 0
+	enemies_killed = 0
+	run_elapsed = 0.0
 	room_siphon_used = false
 	relics.clear()
 	faction_counts = {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
@@ -134,6 +138,10 @@ func has_relic(rid: String) -> bool:
 
 func has_resonance(faction: String, tier: int) -> bool:
 	return int(faction_counts.get(faction, 0)) >= tier
+
+
+func grant_iframe(duration: float) -> void:
+	iframe_left = maxf(iframe_left, duration + dash_iframe_bonus)
 
 
 func take_damage(amount: int) -> bool:
@@ -200,6 +208,7 @@ func add_relic(relic_id: String) -> Array[String]:
 		return newly_activated
 
 	relics.append(relic_id)
+	SaveState.unlock_relic(relic_id)
 	match relic_id:
 		"dewdrop":
 			light_damage_bonus += 3

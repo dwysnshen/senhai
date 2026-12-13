@@ -23,6 +23,12 @@ func _ready() -> void:
 	_streams["spore"] = _make_sweep(0.09, 880.0, 1340.0, 0.20, false)
 	_streams["heal"] = _make_sweep(0.20, 523.0, 784.0, 0.28, false)
 	_streams["relic"] = _make_sweep(0.26, 587.0, 1174.0, 0.30, false)
+	_streams["slash_light"] = _make_sweep(0.11, 680.0, 210.0, 0.24, true)
+	_streams["slash_heavy"] = _make_sweep(0.17, 440.0, 115.0, 0.34, true)
+	_streams["melee_hit"] = _make_sweep(0.08, 250.0, 68.0, 0.38, false)
+	_streams["parry"] = _make_sweep(0.10, 1380.0, 2080.0, 0.22, false)
+	_streams["enemy_warn"] = _make_sweep(0.13, 420.0, 680.0, 0.20, false)
+	_streams["enemy_die"] = _make_sweep(0.14, 340.0, 88.0, 0.28, true)
 
 
 func bgm_db() -> float:
@@ -48,6 +54,7 @@ func play(sfx_name: String, base_db := -10.0) -> void:
 	var p := _players[_next % _players.size()]
 	_next += 1
 	p.stream = _streams[sfx_name]
+	p.pitch_scale = randf_range(0.93, 1.07)
 	p.volume_db = base_db + linear_to_db(SaveState.sfx_vol)
 	p.play()
 

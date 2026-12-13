@@ -13,6 +13,8 @@ var runs_played := 0
 var clears := 0
 var bgm_vol := 0.75
 var sfx_vol := 0.80
+var unlocked_relics: Array[String] = []
+var unlocked_enemies: Array[String] = []
 
 
 static func save_dir() -> String:
@@ -50,6 +52,12 @@ func load_save() -> void:
 	clears = int(d.get("clears", 0))
 	bgm_vol = clampf(float(d.get("bgm_vol", 0.75)), 0.0, 1.0)
 	sfx_vol = clampf(float(d.get("sfx_vol", 0.80)), 0.0, 1.0)
+	unlocked_relics.clear()
+	for r in d.get("unlocked_relics", []):
+		unlocked_relics.append(str(r))
+	unlocked_enemies.clear()
+	for e in d.get("unlocked_enemies", []):
+		unlocked_enemies.append(str(e))
 	save_changed.emit()
 
 
@@ -64,6 +72,8 @@ func write_save() -> void:
 		"clears": clears,
 		"bgm_vol": bgm_vol,
 		"sfx_vol": sfx_vol,
+		"unlocked_relics": unlocked_relics,
+		"unlocked_enemies": unlocked_enemies,
 	}
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file:
@@ -132,3 +142,19 @@ func buy_upgrade(branch: String) -> bool:
 	write_save()
 	save_changed.emit()
 	return true
+
+
+func unlock_relic(rid: String) -> void:
+	if rid.is_empty() or unlocked_relics.has(rid):
+		return
+	unlocked_relics.append(rid)
+	write_save()
+	save_changed.emit()
+
+
+func unlock_enemy(kind: String) -> void:
+	if kind.is_empty() or unlocked_enemies.has(kind):
+		return
+	unlocked_enemies.append(kind)
+	write_save()
+	save_changed.emit()
