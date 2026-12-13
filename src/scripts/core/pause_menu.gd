@@ -118,6 +118,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func toggle() -> void:
+	_toggle()
+
+
 func _toggle() -> void:
 	var open := not _root.visible
 	_root.visible = open

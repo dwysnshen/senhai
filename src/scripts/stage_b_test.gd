@@ -152,17 +152,13 @@ func _build_hud() -> void:
 
 
 func _setup_bgm(filename: String) -> void:
-	var path := ProjectSettings.globalize_path("res://../reports/smoke-test/" + filename)
-	if not FileAccess.file_exists(path):
-		return
-	var stream := AudioStreamOggVorbis.load_from_file(path)
+	var stream := Sfx.load_bgm(filename)
 	if stream:
-		stream.loop = true
 		if not _bgm:
 			_bgm = AudioStreamPlayer.new()
 			_bgm.volume_db = Sfx.bgm_db()
 			add_child(_bgm)
-		Sfx.bgm_volume_changed.connect(func(db: float) -> void: _bgm.volume_db = db)
+			Sfx.bgm_volume_changed.connect(func(db: float) -> void: _bgm.volume_db = db)
 		_bgm.stream = stream
 		_bgm.play()
 

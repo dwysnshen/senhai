@@ -1,7 +1,7 @@
 extends Node
 ## RunState：一局内的全部玩法数值（ADR-008 第 2 条）。
 ##
-## 生命、伤害、孢子、升级加成、无敌帧都放在这里；
+## 生命、伤害、孢子、升级加成、无敌帧、法器与 4 派系共鸣都在这里；
 ## 场景与 UI 只通过信号刷新表现，不直接改数值。
 
 signal health_changed(current: int, maximum: int)
@@ -9,7 +9,10 @@ signal spores_changed(total: int)
 signal shield_changed(value: int)
 signal potions_changed(count: int)
 signal relics_changed(list: Array)
+signal build_changed
 signal player_died
+
+const RelicDB := preload("res://scripts/relic_db.gd")
 
 const BASE_MAX_HEALTH := 6
 const BASE_LIGHT_DAMAGE := 10
@@ -17,6 +20,7 @@ const BASE_FIRE_RATE := 4.0
 const BASE_MOVE_SPEED := 220.0
 const BASE_DASH_COOLDOWN := 0.8
 
+var selected_weapon := "dew_wand"
 var max_health := BASE_MAX_HEALTH
 var health := BASE_MAX_HEALTH
 var spores := 0
@@ -25,6 +29,8 @@ var iframe_left := 0.0
 var potions := 0
 var combat_rooms_cleared := 0
 var relics: Array[String] = []
+var faction_counts := {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
+var room_siphon_used := false
 
 # 遗物与局外升级的加成
 var light_damage_bonus := 0
@@ -32,8 +38,10 @@ var extra_projectiles := 0
 var fire_rate_mult := 1.0
 var move_speed_mult := 1.0
 var dash_cooldown_mult := 1.0
+var skill_cooldown_mult := 1.0
 var dash_iframe_bonus := 0.0
 var pickup_radius_mult := 1.0
+var crit_chance := 0.0
 
 # 测试作弊倍率（不随开局重置，需点重置还原）
 var cheat_speed_mult := 1.0
@@ -42,6 +50,16 @@ var cheat_damage_mult := 1.0
 
 func _process(delta: float) -> void:
 	iframe_left = maxf(0.0, iframe_left - delta)
+
+
+func set_weapon(wid: String) -> void:
+	if RelicDB.WEAPONS.has(wid):
+		selected_weapon = wid
+		build_changed.emit()
+
+
+func get_weapon_cfg() -> Dictionary:
+	return RelicDB.WEAPONS.get(selected_weapon, RelicDB.WEAPONS["dew_wand"])
 
 
 func reset_run() -> void:
@@ -55,11 +73,16 @@ func reset_run() -> void:
 	fire_rate_mult = 1.0
 	move_speed_mult = 1.0
 	dash_cooldown_mult = 1.0
+	skill_cooldown_mult = 1.0
 	dash_iframe_bonus = 0.0
 	pickup_radius_mult = 1.0
+	crit_chance = 0.0
 	potions = 0
 	combat_rooms_cleared = 0
+	room_siphon_used = false
 	relics.clear()
+	faction_counts = {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
+
 	if SaveState.light_lv >= 1:
 		light_damage_bonus += 2
 	if SaveState.light_lv >= 2:
@@ -73,19 +96,28 @@ func reset_run() -> void:
 		health = max_health
 	if SaveState.root_lv >= 2:
 		shield = 1
+
 	health_changed.emit(health, max_health)
 	spores_changed.emit(spores)
 	shield_changed.emit(shield)
 	potions_changed.emit(potions)
 	relics_changed.emit(relics)
+	build_changed.emit()
 
 
 func light_damage() -> int:
-	return maxi(1, roundi(float(BASE_LIGHT_DAMAGE + light_damage_bonus) * cheat_damage_mult))
+	var base := int(get_weapon_cfg().get("damage", BASE_LIGHT_DAMAGE))
+	return maxi(1, roundi(float(base + light_damage_bonus) * cheat_damage_mult))
 
 
 func light_interval() -> float:
-	return 1.0 / (BASE_FIRE_RATE * fire_rate_mult)
+	var rate := float(get_weapon_cfg().get("fire_rate", BASE_FIRE_RATE))
+	return 1.0 / (rate * fire_rate_mult)
+
+
+func skill_cooldown() -> float:
+	var cd := float(get_weapon_cfg().get("skill_cd", 3.2))
+	return maxf(1.0, cd * skill_cooldown_mult)
 
 
 func move_speed() -> float:
@@ -96,8 +128,15 @@ func dash_cooldown() -> float:
 	return BASE_DASH_COOLDOWN * dash_cooldown_mult
 
 
+func has_relic(rid: String) -> bool:
+	return relics.has(rid)
+
+
+func has_resonance(faction: String, tier: int) -> bool:
+	return int(faction_counts.get(faction, 0)) >= tier
+
+
 func take_damage(amount: int) -> bool:
-	## 返回是否真的扣血；无敌帧或护盾会挡住。
 	if iframe_left > 0.0:
 		return false
 	if shield > 0:
@@ -130,7 +169,7 @@ func add_max_health(amount: int) -> void:
 
 
 func grant_shield(amount: int) -> void:
-	shield += amount
+	shield = mini(4, shield + amount)
 	shield_changed.emit(shield)
 
 
@@ -151,30 +190,64 @@ func use_potion() -> bool:
 	return true
 
 
-func add_relic(relic_id: String) -> void:
+func add_relic(relic_id: String) -> Array[String]:
+	## 返回本次新激活的共鸣提示列表
+	var newly_activated: Array[String] = []
 	if relics.has(relic_id):
-		return
+		return newly_activated
+	var info := RelicDB.get_item(relic_id)
+	if info.is_empty():
+		return newly_activated
+
 	relics.append(relic_id)
 	match relic_id:
 		"dewdrop":
-			light_damage_bonus += 2
+			light_damage_bonus += 3
 		"twin_leaf":
 			extra_projectiles += 1
-			light_damage_bonus -= 2
+			light_damage_bonus -= 1
 		"dandelion":
-			dash_cooldown_mult *= 0.7
+			dash_cooldown_mult *= 0.72
 		"bellflower":
 			move_speed_mult *= 1.15
-			dash_iframe_bonus += 0.1
+			dash_iframe_bonus += 0.12
 		"bark":
 			add_max_health(2)
 		"fluorite":
 			pickup_radius_mult *= 2.0
 			grant_shield(1)
+		"void_siphon":
+			skill_cooldown_mult *= 0.75
+
+	if not info.get("is_duo", false):
+		var fac: String = info.get("faction", "")
+		if faction_counts.has(fac):
+			var prev := int(faction_counts[fac])
+			var now := prev + 1
+			faction_counts[fac] = now
+			if prev < 2 and now >= 2:
+				newly_activated.append(RelicDB.RESONANCE_TIPS[fac][2])
+				if fac == "gold":
+					crit_chance += 0.18
+				elif fac == "aqua":
+					skill_cooldown_mult *= 0.80
+			if prev < 4 and now >= 4:
+				newly_activated.append(RelicDB.RESONANCE_TIPS[fac][4])
+
 	relics_changed.emit(relics)
+	build_changed.emit()
+	return newly_activated
+
+
+func on_combat_room_entered() -> void:
+	room_siphon_used = false
+	if has_resonance("thorn", 4) and shield == 0:
+		grant_shield(1)
 
 
 func on_combat_room_cleared() -> void:
 	combat_rooms_cleared += 1
-	if relics.has("bark") and combat_rooms_cleared == 3:
+	if relics.has("bark") and combat_rooms_cleared % 3 == 0:
 		heal(1)
+	if has_resonance("thorn", 2) and health >= max_health:
+		add_spores(2)

@@ -75,3 +75,19 @@ func _make_sweep(dur: float, f0: float, f1: float, amp: float, noisy: bool) -> A
 	wav.stereo = false
 	wav.data = data
 	return wav
+
+func load_bgm(filename: String) -> AudioStream:
+	var res_path := "res://assets/audio/bgm/" + filename
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as AudioStream
+		if res:
+			if res is AudioStreamOggVorbis:
+				(res as AudioStreamOggVorbis).loop = true
+			return res
+	var ext_path := ProjectSettings.globalize_path("res://../reports/smoke-test/" + filename)
+	if FileAccess.file_exists(ext_path):
+		var ogg := AudioStreamOggVorbis.load_from_file(ext_path)
+		if ogg:
+			ogg.loop = true
+			return ogg
+	return null

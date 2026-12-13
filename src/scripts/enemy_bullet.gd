@@ -6,12 +6,17 @@ var speed := 210.0
 var damage := 1
 var life := 4.0
 var hit_radius := 14.0
+var bounds := Rect2(40.0, 110.0, 1200.0, 570.0)
+
+
+func _ready() -> void:
+	add_to_group("enemy_bullet")
 
 
 func _process(delta: float) -> void:
 	position += direction * speed * delta
 	life -= delta
-	if life <= 0.0 or position.x < 40.0 or position.x > 1240.0 or position.y < 110.0 or position.y > 680.0:
+	if life <= 0.0 or not bounds.has_point(position):
 		queue_free()
 		return
 	var hero := get_tree().get_first_node_in_group("hero") as Node2D

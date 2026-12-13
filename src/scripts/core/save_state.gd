@@ -16,6 +16,8 @@ var sfx_vol := 0.80
 
 
 static func save_dir() -> String:
+	if OS.has_feature("android") or OS.has_feature("ios"):
+		return OS.get_user_data_dir().path_join("savedata")
 	if OS.has_feature("template"):
 		return OS.get_executable_path().get_base_dir().path_join("savedata")
 	return ProjectSettings.globalize_path("res://../savedata").simplify_path()

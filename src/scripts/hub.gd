@@ -1,16 +1,18 @@
 extends Node2D
-## 据点「灯下」：局外永久升级（光/步/根）与进入第 1 层地牢入口。
+## 据点「灯下」：局外永久升级（光/步/根）、出发法器 3 选 1 与进入第 1 层地牢入口。
 
 const GROUND := "res://assets/smoke/gemini/layer_ground.png"
 const EDGE := "res://assets/smoke/gemini/layer_edge.png"
 const LIGHT := "res://assets/smoke/gemini/layer_light.png"
 const HERO_SCENE := preload("res://scenes/hero.tscn")
+const RelicDB := preload("res://scripts/relic_db.gd")
 
 var _hero: Node2D
 var _bgm: AudioStreamPlayer
 var _bank_label: Label
 var _stats_label: Label
 var _cards := {}
+var _weapon_btns := {}
 var _entering := false
 
 
@@ -133,6 +135,37 @@ func _build_ui() -> void:
 
 		_cards[branch] = {"label": lbl, "button": btn, "def": d}
 
+	# 右侧：出发法器 3 选 1
+	var w_title := Label.new()
+	w_title.position = Vector2(890, 74)
+	w_title.text = "出发法器 · 四选一（含右键技）"
+	w_title.add_theme_color_override("font_color", Color(0.498, 0.890, 0.878))
+	w_title.add_theme_font_size_override("font_size", 21)
+	w_title.z_index = 21
+	add_child(w_title)
+
+	var w_ids := ["dew_wand", "tree_cannon", "azure_bell", "forest_blade"]
+	for i in w_ids.size():
+		var wid: String = w_ids[i]
+		var wcfg: Dictionary = RelicDB.WEAPONS[wid]
+		var wbtn := Button.new()
+		wbtn.position = Vector2(890, 110 + i * 96)
+		wbtn.size = Vector2(350, 86)
+		wbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		wbtn.expand_icon = true
+		var wtex := _load_tex("res://assets/smoke/weapons/weapon_%s.png" % wid)
+		if wtex:
+			wbtn.icon = wtex
+		wbtn.z_index = 22
+		wbtn.add_theme_font_size_override("font_size", 13)
+		wbtn.pressed.connect(func() -> void:
+			RunState.set_weapon(wid)
+			Sfx.play("relic", -10.0)
+			_refresh_weapon_btns()
+		)
+		add_child(wbtn)
+		_weapon_btns[wid] = wbtn
+
 	var start_btn := Button.new()
 	start_btn.position = Vector2(980, 628)
 	start_btn.size = Vector2(260, 52)
@@ -143,11 +176,21 @@ func _build_ui() -> void:
 
 	var hint := Label.new()
 	hint.position = Vector2(24, 688)
-	hint.text = "WASD 移动 · 点击左侧升级或走进下方光门进入第 1 层"
+	hint.text = "WASD 移动 · 左键射击 · 右键/Q 专属技 · 空格冲刺 · 选好法器走进下方光门出发"
 	hint.add_theme_color_override("font_color", Color(0.561, 0.702, 0.788))
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.z_index = 21
 	add_child(hint)
+
+
+func _refresh_weapon_btns() -> void:
+	for wid in _weapon_btns.keys():
+		var btn: Button = _weapon_btns[wid]
+		var wcfg: Dictionary = RelicDB.WEAPONS[wid]
+		var active: bool = (RunState.selected_weapon == str(wid))
+		var mark := "★ [已装备] " if active else "   "
+		btn.text = "%s%s（%s）\n%s" % [mark, wcfg["name"], wcfg["role"], wcfg["desc"]]
+		btn.modulate = Color(1.0, 0.96, 0.75) if active else Color(0.84, 0.90, 0.96)
 
 
 func _refresh_ui() -> void:
@@ -167,6 +210,7 @@ func _refresh_ui() -> void:
 		else:
 			btn.text = "升级(%d)" % cost
 			btn.disabled = (SaveState.spores_bank < cost)
+	_refresh_weapon_btns()
 
 
 func _process(_delta: float) -> void:
@@ -184,12 +228,8 @@ func _start_run() -> void:
 
 
 func _setup_bgm(filename: String) -> void:
-	var path := ProjectSettings.globalize_path("res://../reports/smoke-test/" + filename)
-	if not FileAccess.file_exists(path):
-		return
-	var stream := AudioStreamOggVorbis.load_from_file(path)
+	var stream := Sfx.load_bgm(filename)
 	if stream:
-		stream.loop = true
 		_bgm = AudioStreamPlayer.new()
 		_bgm.volume_db = Sfx.bgm_db()
 		_bgm.stream = stream
@@ -227,3 +267,14 @@ class PortalVisual extends Node2D:
 		draw_circle(Vector2.ZERO, 28.0 * pulse, Color(0.498, 0.890, 0.878, 0.22))
 		draw_arc(Vector2.ZERO, 22.0 * pulse, 0.0, TAU, 28, Color(0.498, 0.890, 0.878, 0.90), 2.5)
 		draw_circle(Vector2.ZERO, 7.0, Color(0.92, 1.0, 1.0, 0.92))
+
+
+func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as Texture2D
+		if res:
+			return res
+	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
+	if img:
+		return ImageTexture.create_from_image(img)
+	return null

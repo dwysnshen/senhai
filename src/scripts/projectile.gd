@@ -1,14 +1,30 @@
 extends Area2D
-## 光弹：荧光青（#7FE3E0）的代码光点，命中敌人造成伤害后消失。
+## 光弹：支持穿透、墙壁弹射、微追踪、命中分裂、蚀影叠加与暴击效果。
+
+const BURST_SCRIPT := preload("res://scripts/death_burst.gd")
 
 var direction := Vector2.RIGHT
 var speed := 480.0
 var damage := 10
 var life := 1.4
+var pierce_left := 0
+var bounce_left := 0
+var homing_strength := 0.0
+var knockback_mult := 1.0
+var can_split := false
+var applies_void := false
+var void_stacks_on_hit := 1
+var is_skill := false
+var bullet_color := Color(0.498, 0.890, 0.878)
+var bullet_radius := 5.6
+var bounds := Rect2()
+
 var _used := false
+var _hit_ids: Array[int] = []
 
 
 func _ready() -> void:
+	add_to_group("player_bullet")
 	body_entered.connect(_on_hit)
 	area_entered.connect(_on_hit)
 
@@ -16,34 +32,152 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _used:
 		return
+
+	if homing_strength > 0.0:
+		var target := _find_nearest_enemy(360.0)
+		if target:
+			var want := (target.global_position + Vector2(0.0, -32.0) - global_position).normalized()
+			direction = direction.lerp(want, clampf(homing_strength * delta, 0.0, 1.0)).normalized()
+
 	position += direction * speed * delta
+
+	if bounds.size.x > 0.0 and bounce_left > 0:
+		var bounced := false
+		if position.x <= bounds.position.x and direction.x < 0.0:
+			direction.x = -direction.x
+			position.x = bounds.position.x + 2.0
+			bounced = true
+		elif position.x >= bounds.end.x and direction.x > 0.0:
+			direction.x = -direction.x
+			position.x = bounds.end.x - 2.0
+			bounced = true
+		if position.y <= bounds.position.y and direction.y < 0.0:
+			direction.y = -direction.y
+			position.y = bounds.position.y + 2.0
+			bounced = true
+		elif position.y >= bounds.end.y and direction.y > 0.0:
+			direction.y = -direction.y
+			position.y = bounds.end.y - 2.0
+			bounced = true
+		if bounced:
+			bounce_left -= 1
+
+	# 检测穿过灵泉水泡触发引爆
+	for wb in get_tree().get_nodes_in_group("water_bubble"):
+		if is_instance_valid(wb) and wb.has_method("trigger_detonate"):
+			if global_position.distance_to((wb as Node2D).global_position) <= 34.0:
+				wb.trigger_detonate(true)
+
 	life -= delta
 	if life <= 0.0:
 		queue_free()
 
 
+func _find_nearest_enemy(max_dist: float) -> Node2D:
+	var best: Node2D = null
+	var best_d := max_dist
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var en := e as Node2D
+		if not en or not is_instance_valid(en):
+			continue
+		var iid := en.get_instance_id()
+		if _hit_ids.has(iid):
+			continue
+		var d := global_position.distance_to(en.global_position)
+		if d < best_d:
+			best_d = d
+			best = en
+	return best
+
+
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, 11.0, Color(0.498, 0.890, 0.878, 0.18))
-	draw_circle(Vector2.ZERO, 5.6, Color(0.498, 0.890, 0.878, 0.8))
-	draw_circle(Vector2.ZERO, 2.8, Color(0.92, 1.0, 1.0, 1.0))
+	draw_circle(Vector2.ZERO, bullet_radius * 1.95, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.20))
+	draw_circle(Vector2.ZERO, bullet_radius, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.85))
+	draw_circle(Vector2.ZERO, bullet_radius * 0.48, Color(0.95, 1.0, 1.0, 1.0))
 
 
 func _on_hit(other: Node) -> void:
 	if _used:
 		return
-	if other.has_method("take_damage"):
+	if not other.has_method("take_damage"):
+		return
+	var iid := other.get_instance_id()
+	if _hit_ids.has(iid):
+		return
+	_hit_ids.append(iid)
+
+	var final_dmg := damage
+	var is_crit := false
+	if RunState.crit_chance > 0.0 and randf() < RunState.crit_chance:
+		final_dmg = roundi(float(damage) * 1.6)
+		is_crit = true
+
+	var spark := HitSpark.new()
+	spark.global_position = global_position
+	spark.col = Color(1.0, 0.85, 0.32) if is_crit else bullet_color
+	get_tree().current_scene.add_child(spark)
+	Sfx.play("hit", -13.0)
+
+	if other.has_method("take_damage_ex"):
+		other.take_damage_ex(final_dmg, knockback_mult)
+	else:
+		other.take_damage(final_dmg)
+
+	if applies_void and other.has_method("add_void_stack"):
+		other.add_void_stack(void_stacks_on_hit)
+
+	if is_skill and RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
+		RunState.room_siphon_used = true
+		RunState.grant_shield(1)
+
+	if can_split:
+		_spawn_split_needles(iid)
+
+	if pierce_left > 0:
+		pierce_left -= 1
+	else:
 		_used = true
 		set_deferred("monitoring", false)
-		var spark := HitSpark.new()
-		spark.global_position = global_position
-		get_tree().current_scene.add_child(spark)
-		Sfx.play("hit", -13.0)
-		other.take_damage(damage)
 		queue_free()
+
+
+func _spawn_split_needles(ignore_id: int) -> void:
+	var split_dmg := maxi(3, roundi(float(damage) * 0.45))
+	var split_void := RunState.has_relic("duo_gold_void")
+	for ang_off in [-0.52, 0.52]:
+		var needle := duplicate() as Area2D
+		if not needle:
+			continue
+		needle.direction = direction.rotated(ang_off)
+		needle.speed = speed * 1.1
+		needle.damage = split_dmg
+		needle.life = 0.55
+		needle.pierce_left = 0
+		needle.bounce_left = 0
+		needle.can_split = false
+		needle.applies_void = split_void
+		needle.bullet_color = Color(0.98, 0.82, 0.34)
+		needle.bullet_radius = 3.8
+		needle._hit_ids = [ignore_id]
+		needle.global_position = global_position + needle.direction * 10.0
+		get_tree().current_scene.add_child(needle)
+
+
+func reflect_on_obstacle(obs_pos: Vector2) -> bool:
+	if bounce_left <= 0:
+		return false
+	bounce_left -= 1
+	var n := (global_position - obs_pos).normalized()
+	if n.length() < 0.01:
+		n = -direction
+	direction = direction.bounce(n).normalized()
+	global_position += n * 6.0
+	return true
 
 
 class HitSpark extends Node2D:
 	var _t := 0.14
+	var col := Color(0.498, 0.890, 0.878)
 
 	func _ready() -> void:
 		z_index = 4
@@ -57,5 +191,5 @@ class HitSpark extends Node2D:
 
 	func _draw() -> void:
 		var a := clampf(_t / 0.14, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, 12.0 * (1.2 - a * 0.5), Color(0.498, 0.890, 0.878, 0.45 * a))
+		draw_circle(Vector2.ZERO, 12.0 * (1.2 - a * 0.5), Color(col.r, col.g, col.b, 0.48 * a))
 		draw_circle(Vector2.ZERO, 4.5 * a, Color(0.95, 1.0, 1.0, 0.9 * a))
