@@ -477,21 +477,23 @@ func _refresh_weapon_visual() -> void:
 		if img:
 			tex = ImageTexture.create_from_image(img)
 	_weapon_sprite.texture = tex
-	_weapon_sprite.flip_h = true
+	_weapon_sprite.flip_h = _cur_weapon_id in ["tree_cannon", "forest_blade"]
 	_weapon_sprite.position = Vector2.ZERO
 	_weapon_pivot.rotation = 0.0
 	if _cur_weapon_id == "tree_cannon":
 		_weapon_sprite.scale = Vector2(1.02, 1.02)
 		_weapon_sprite.offset = Vector2(-84.0, -62.0)
+		_weapon_pivot.rotation = -0.65
 	elif _cur_weapon_id == "azure_bell":
 		_weapon_sprite.scale = Vector2(0.88, 0.88)
 		_weapon_sprite.offset = Vector2(0.0, -62.0)
 	elif _cur_weapon_id == "forest_blade":
 		_weapon_sprite.scale = Vector2(1.18, 1.18)
 		_weapon_sprite.offset = Vector2(-76.0, -80.0)
+		_weapon_pivot.rotation = -1.9
 	else:
 		_weapon_sprite.scale = Vector2(0.98, 0.98)
-		_weapon_sprite.offset = Vector2(2.0, -82.0)
+		_weapon_sprite.offset = Vector2(-2.0, -82.0)
 
 
 func _fire_thorn_ring() -> void:
