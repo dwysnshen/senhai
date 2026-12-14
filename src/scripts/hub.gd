@@ -6,6 +6,13 @@ const EDGE := "res://assets/smoke/gemini/layer_edge.png"
 const LIGHT := "res://assets/smoke/gemini/layer_light.png"
 const HERO_SCENE := preload("res://scenes/hero.tscn")
 const RelicDB := preload("res://scripts/relic_db.gd")
+const HERO_PORTRAIT := "res://assets/smoke/portraits/hero_sylva_hd.png"
+const WEAPON_FLAVOR := {
+	"dew_wand": "「灯下的晨露还带着余温……这根短杖最趁手，能稳稳照亮前方的林道。」",
+	"tree_cannon": "「虽然沉了点，但一炮就能把挡路的甲虫和雾障一起轰开呢。」",
+	"azure_bell": "「铃声会替我记住灵光的去向，就像先生说过的一样，不会迷路。」",
+	"forest_blade": "「握紧光刃的时候，风声都会慢下来——这一次，我会走得更远。」",
+}
 
 var _hero: Node2D
 var _bgm: AudioStreamPlayer
@@ -18,6 +25,9 @@ var _codex_btn: Button
 var _codex_modal: Control
 var _codex_title: Label
 var _codex_body: RichTextLabel
+var _portrait_weapon_label: Label
+var _portrait_stats_label: Label
+var _portrait_flavor_label: Label
 
 
 func _ready() -> void:
@@ -139,6 +149,8 @@ func _build_ui() -> void:
 
 		_cards[branch] = {"label": lbl, "button": btn, "def": d}
 
+	_build_portrait_card()
+
 	# 右侧：出发法器 3 选 1
 	var w_title := Label.new()
 	w_title.position = Vector2(890, 74)
@@ -204,6 +216,78 @@ func _refresh_weapon_btns() -> void:
 		var mark := "★ [已装备] " if active else "   "
 		btn.text = "%s%s（%s）\n%s" % [mark, wcfg["name"], wcfg["role"], wcfg["desc"]]
 		btn.modulate = Color(1.0, 0.96, 0.75) if active else Color(0.84, 0.90, 0.96)
+	if _portrait_weapon_label and RelicDB.WEAPONS.has(RunState.selected_weapon):
+		var cur_id: String = RunState.selected_weapon
+		var cur: Dictionary = RelicDB.WEAPONS[cur_id]
+		var is_melee: bool = bool(cur.get("is_melee", false))
+		var atk_label: String = "近战伤害" if is_melee else "光弹伤害"
+		var rate_label: String = "攻速" if is_melee else "射速"
+		_portrait_weapon_label.text = "手持：%s" % str(cur["name"])
+		_portrait_weapon_label.add_theme_color_override("font_color", cur["color"] as Color)
+		_portrait_stats_label.text = "%s %d · %s %s/s\n专属技冷却 %.1fs" % [
+			atk_label, int(cur["damage"]), rate_label, str(float(cur["fire_rate"])), float(cur["skill_cd"])
+		]
+		_portrait_flavor_label.text = str(WEAPON_FLAVOR.get(cur_id, ""))
+
+
+func _build_portrait_card() -> void:
+	var box := ColorRect.new()
+	box.position = Vector2(36, 472)
+	box.size = Vector2(350, 204)
+	box.color = Color(0.043, 0.106, 0.169, 0.84)
+	box.z_index = 20
+	add_child(box)
+
+	var frame := ColorRect.new()
+	frame.position = Vector2(44, 480)
+	frame.size = Vector2(144, 188)
+	frame.color = Color(0.075, 0.165, 0.245, 0.92)
+	frame.z_index = 21
+	add_child(frame)
+
+	var portrait_tex: Texture2D = _load_tex(HERO_PORTRAIT)
+	if portrait_tex:
+		var rect := TextureRect.new()
+		rect.position = Vector2(44, 480)
+		rect.size = Vector2(144, 188)
+		rect.texture = portrait_tex
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.z_index = 22
+		add_child(rect)
+
+	var name_lbl := Label.new()
+	name_lbl.position = Vector2(198, 482)
+	name_lbl.size = Vector2(180, 26)
+	name_lbl.text = "希露 · Sylva"
+	name_lbl.add_theme_color_override("font_color", Color(0.95, 0.88, 0.56))
+	name_lbl.add_theme_font_size_override("font_size", 18)
+	name_lbl.z_index = 21
+	add_child(name_lbl)
+
+	_portrait_weapon_label = Label.new()
+	_portrait_weapon_label.position = Vector2(198, 509)
+	_portrait_weapon_label.size = Vector2(180, 22)
+	_portrait_weapon_label.add_theme_font_size_override("font_size", 14)
+	_portrait_weapon_label.z_index = 21
+	add_child(_portrait_weapon_label)
+
+	_portrait_stats_label = Label.new()
+	_portrait_stats_label.position = Vector2(198, 535)
+	_portrait_stats_label.size = Vector2(180, 40)
+	_portrait_stats_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.94))
+	_portrait_stats_label.add_theme_font_size_override("font_size", 12)
+	_portrait_stats_label.z_index = 21
+	add_child(_portrait_stats_label)
+
+	_portrait_flavor_label = Label.new()
+	_portrait_flavor_label.position = Vector2(198, 579)
+	_portrait_flavor_label.size = Vector2(178, 90)
+	_portrait_flavor_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_portrait_flavor_label.add_theme_color_override("font_color", Color(0.88, 0.92, 0.96))
+	_portrait_flavor_label.add_theme_font_size_override("font_size", 13)
+	_portrait_flavor_label.z_index = 21
+	add_child(_portrait_flavor_label)
 
 
 func _refresh_ui() -> void:

@@ -1,10 +1,5 @@
 ; Engine configuration file.
-; It's best edited using the editor UI and not directly,
-; since the parameters that go here are not all obvious.
-;
-; Format:
-;   [section] ; section goes between []
-;   param=value ; assign values to parameters
+; 由 Godot 4 生成和读取，不要手动修改格式。
 
 config_version=5
 
@@ -14,7 +9,6 @@ config/name="精灵森海"
 config/description="以撒式俯视角肉鸽地牢，带增量式的局外成长。"
 config/version="0.0.1"
 run/main_scene="res://scenes/hub.tscn"
-config/features=PackedStringArray("4.7")
 
 [autoload]
 
@@ -32,9 +26,9 @@ TouchControls="*res://scripts/core/touch_controls.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/handheld/orientation=0
 
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/vram_compression/import_etc2_astc=true
