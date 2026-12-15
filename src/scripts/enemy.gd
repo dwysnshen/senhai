@@ -18,39 +18,67 @@ const PROJ_SCENE := preload("res://scenes/projectile.tscn")
 const CONFIGS := {
 	"sprout": {
 		"tex": "res://assets/smoke/gemini_rgba/enemy_sprout_34.png",
-		"hp": 18, "spores": 1, "height": 84.0, "speed": 94.0, "radius": 26.0, "boss": false,
+		"hp": 44, "spores": 2, "height": 84.0, "speed": 94.0, "radius": 26.0, "boss": false,
 	},
 	"beetle": {
 		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
-		"hp": 24, "spores": 2, "height": 96.0, "speed": 76.0, "radius": 30.0, "boss": false,
+		"hp": 62, "spores": 3, "height": 96.0, "speed": 76.0, "radius": 30.0, "boss": false,
 	},
 	"mushroom": {
 		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
-		"hp": 48, "spores": 4, "height": 100.0, "speed": 42.0, "radius": 32.0, "boss": false,
+		"hp": 96, "spores": 4, "height": 100.0, "speed": 42.0, "radius": 32.0, "boss": false,
 	},
 	"guard": {
 		"tex": "res://assets/smoke/gemini_rgba/boss_guard_34.png",
-		"hp": 360, "spores": 25, "height": 168.0, "speed": 62.0, "radius": 52.0, "boss": true,
+		"hp": 920, "spores": 35, "height": 168.0, "speed": 62.0, "radius": 52.0, "boss": true,
 	},
 	"shield_beetle": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
-		"hp": 52, "spores": 5, "height": 114.0, "speed": 62.0, "radius": 34.0, "boss": false,
+		"tex": "res://assets/smoke/layer2_swamp/monsters/enemy_swamp_shield_beetle.png",
+		"hp": 115, "spores": 5, "height": 114.0, "speed": 62.0, "radius": 34.0, "boss": false,
 	},
 	"totem": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
-		"hp": 56, "spores": 4, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
+		"tex": "res://assets/smoke/layer2_swamp/monsters/enemy_swamp_totem.png",
+		"hp": 120, "spores": 5, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
 	},
 	"spore_mage": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
-		"hp": 46, "spores": 5, "height": 108.0, "speed": 48.0, "radius": 32.0, "boss": false,
+		"tex": "res://assets/smoke/layer2_swamp/monsters/enemy_swamp_spore_mage.png",
+		"hp": 135, "spores": 6, "height": 108.0, "speed": 48.0, "radius": 32.0, "boss": false,
 	},
 	"abyss_stalker": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
-		"hp": 38, "spores": 4, "height": 98.0, "speed": 96.0, "radius": 28.0, "boss": false,
+		"tex": "res://assets/smoke/layer2_swamp/monsters/enemy_swamp_abyss_stalker.png",
+		"hp": 115, "spores": 5, "height": 98.0, "speed": 102.0, "radius": 28.0, "boss": false,
 	},
 	"boss_abyss": {
-		"tex": "res://assets/smoke/gemini_rgba/boss_guard_34.png",
-		"hp": 520, "spores": 45, "height": 180.0, "speed": 70.0, "radius": 56.0, "boss": true,
+		"tex": "res://assets/smoke/layer2_swamp/monsters/boss_swamp_abyss.png",
+		"hp": 1450, "spores": 55, "height": 180.0, "speed": 70.0, "radius": 56.0, "boss": true,
+	},
+	"swamp_wisp": {
+		"tex": "res://assets/smoke/layer2_swamp/monsters/enemy_swamp_wisp.png",
+		"hp": 52, "spores": 4, "height": 90.0, "speed": 88.0, "radius": 26.0, "boss": false,
+	},
+	"sanctum_sentinel": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_sentinel.png",
+		"hp": 115, "spores": 5, "height": 122.0, "speed": 64.0, "radius": 36.0, "boss": false,
+	},
+	"sanctum_acolyte": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_acolyte.png",
+		"hp": 84, "spores": 6, "height": 112.0, "speed": 50.0, "radius": 32.0, "boss": false,
+	},
+	"sanctum_stalker": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_stalker.png",
+		"hp": 76, "spores": 5, "height": 102.0, "speed": 108.0, "radius": 30.0, "boss": false,
+	},
+	"sanctum_turret": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_turret.png",
+		"hp": 105, "spores": 5, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
+	},
+	"sanctum_rootling": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_rootling.png",
+		"hp": 54, "spores": 3, "height": 86.0, "speed": 98.0, "radius": 26.0, "boss": false,
+	},
+	"boss_sanctum": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/boss_sanctum_colossus.png",
+		"hp": 2650, "spores": 85, "height": 198.0, "speed": 74.0, "radius": 58.0, "boss": true,
 	},
 }
 
@@ -135,7 +163,7 @@ func _ready() -> void:
 		_base_tint = Color(0.62, 0.92, 1.0, 1.0)
 	elif enemy_type == "abyss_stalker":
 		_base_tint = Color(0.58, 0.72, 1.0, 1.0)
-	elif enemy_type == "boss_abyss":
+	elif enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
 		_base_tint = Color(0.55, 0.88, 1.0, 1.0)
 	else:
 		_base_tint = ENTITY_TINT
@@ -148,14 +176,15 @@ func _ready() -> void:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img:
+			return ImageTexture.create_from_image(img)
 	if ResourceLoader.exists(res_path):
 		var res := load(res_path) as Texture2D
 		if res:
 			return res
-	var abs_path := ProjectSettings.globalize_path(res_path)
-	var img := Image.load_from_file(abs_path)
-	if img:
-		return ImageTexture.create_from_image(img)
 	return null
 
 
@@ -376,7 +405,7 @@ func _draw() -> void:
 			draw_circle(rpos, 4.2, Color(0.72, 0.50, 1.0, 0.90))
 	if enemy_type == "abyss_stalker":
 		draw_arc(Vector2(0.0, -6.0), _hit_radius * 0.95, 0.0, TAU, 20, Color(0.46, 0.88, 1.0, 0.55), 2.0)
-	if enemy_type == "boss_abyss":
+	if enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
 		draw_arc(Vector2.ZERO, 62.0 + sin(_anim_phase * 2.2) * 5.0, 0.0, TAU, 36, Color(0.36, 0.90, 1.0, 0.50), 3.2)
 
 	if _vuln_left > 0.0:
@@ -403,7 +432,7 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 	_sprite.flip_h = dir.x > 0.0 if enemy_type == "sprout" else dir.x < 0.0
 
 	match enemy_type:
-		"sprout":
+		"sprout", "sanctum_rootling":
 			var hop_c := fmod(_anim_phase, PI) / PI
 			var surge := 0.35 if hop_c < 0.24 else (1.48 if hop_c < 0.80 else 0.45)
 			position += dir * cur_speed * surge * delta
@@ -425,9 +454,9 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_telegraph_left = 0.45
 					_ai_timer = 2.0
 					Sfx.play("enemy_warn", -12.0)
-		"shield_beetle":
+		"shield_beetle", "sanctum_sentinel":
 			position += dir * cur_speed * delta
-		"totem":
+		"totem", "sanctum_turret":
 			_ai_timer -= delta
 			if _ai_timer <= 0.0:
 				_ai_timer = 4.2
@@ -472,7 +501,7 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_fire_fan(dir.rotated(0.25), 10 if _boss_phase >= 2 else 8, TAU / (10.0 if _boss_phase >= 2 else 8.0), 195.0)
 					_ai_timer = 1.5 if _boss_phase >= 2 else 1.75
 				_boss_pattern += 1
-		"spore_mage":
+		"spore_mage", "sanctum_acolyte", "swamp_wisp":
 			if dist > 280.0:
 				position += dir * cur_speed * delta
 			elif dist < 170.0:
@@ -481,7 +510,7 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 			if _ai_timer <= 0.0:
 				_fire_fan(dir, 5, 0.25, 225.0)
 				_ai_timer = 1.85
-		"abyss_stalker":
+		"abyss_stalker", "sanctum_stalker":
 			if _dash_left > 0.0:
 				_dash_left = maxf(0.0, _dash_left - delta)
 				position += _dash_vel * delta
@@ -570,7 +599,8 @@ func add_void_stack(count := 1) -> void:
 	queue_redraw()
 	if _void_stacks >= 3:
 		_void_stacks = 0
-		var burst_dmg := 21 if RunState.has_resonance("void", 2) else 14
+		var base_burst := 14 + roundi(float(RunState.light_damage()) * 0.60)
+		var burst_dmg := roundi(float(base_burst) * 1.5) if RunState.has_resonance("void", 2) else base_burst
 		var aoe_rad := 145.0 if RunState.has_relic("duo_thorn_void") else 95.0
 		var fx := Node2D.new()
 		fx.set_script(BURST_SCRIPT)
@@ -598,14 +628,14 @@ func add_void_stack(count := 1) -> void:
 			for k in 3:
 				var p := PROJ_SCENE.instantiate()
 				p.direction = Vector2.RIGHT.rotated(TAU * float(k) / 3.0)
-				p.damage = maxi(6, roundi(float(RunState.light_damage()) * 0.6))
+				p.damage = maxi(7, roundi(float(RunState.light_damage()) * 0.65))
 				p.speed = 420.0
 				p.life = 1.0
 				p.homing_strength = 5.5
 				p.bullet_color = Color(0.92, 0.65, 0.98)
 				p.bullet_radius = 4.5
 				p.global_position = global_position + Vector2(0.0, -28.0)
-				get_tree().current_scene.add_child(p)
+				get_tree().current_scene.add_child.call_deferred(p)
 
 
 func apply_hit_stun(dur: float) -> void:
@@ -646,7 +676,7 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 			_shield_flash = 0.22
 			Sfx.play("parry", -7.0)
 	if _vuln_left > 0.0:
-		dmg = roundi(float(amount) * 1.2)
+		dmg = roundi(float(dmg) * 1.25)
 		is_heavy = true
 	var ftxt := FloatingDmg.new()
 	ftxt.global_position = global_position + Vector2(randf_range(-12.0, 12.0), -_height * 0.78)
@@ -685,16 +715,20 @@ func _die() -> void:
 	get_tree().current_scene.add_child(burst)
 
 	if RunState.has_relic("void_echo") and not is_boss:
+		var echo_dmg := 12 + roundi(float(RunState.light_damage()) * 0.50)
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var en := e as Node2D
-			if en and en != self and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 110.0:
+			if en and en != self and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 125.0:
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(12, 0.4)
+					en.take_damage_ex(echo_dmg, 0.4)
 
-	for i in spore_drop:
+	var rem := spore_drop
+	while rem > 0:
+		var chunk := 10 if rem >= 25 else (5 if rem >= 8 else 1)
+		rem -= chunk
 		var s := Node2D.new()
 		s.set_script(SPORE_SCRIPT)
-		s.value = 1
+		s.value = chunk
 		s.global_position = global_position
 		get_parent().add_child(s)
 

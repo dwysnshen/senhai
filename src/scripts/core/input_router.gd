@@ -13,7 +13,9 @@ const DASH_KEYS := [KEY_SPACE, KEY_SHIFT]
 var move := Vector2.ZERO
 var aim_world := Vector2.ZERO
 var fire := false
+var fire_pressed := false
 var skill_pressed := false
+var skill_held := false
 var dash_pressed := false
 var use_pressed := false
 
@@ -33,6 +35,7 @@ var test_aim := Vector2.ZERO
 var test_fire := false
 var _test_dash_pending := false
 var _dash_held := false
+var _fire_held := false
 var _skill_held := false
 var _use_held := false
 
@@ -74,11 +77,15 @@ func _process(_delta: float) -> void:
 	else:
 		aim_world = get_viewport().get_canvas_transform().affine_inverse() * get_viewport().get_mouse_position()
 
-	fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire or _fire_tap_pending
+	var fire_now := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or touch_fire or _fire_tap_pending
+	fire_pressed = fire_now and not _fire_held
+	_fire_held = fire_now
+	fire = fire_now
 	_fire_tap_pending = false
 
 	var skill_now := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_Q)
 	skill_pressed = (skill_now and not _skill_held) or _touch_skill_pending
+	skill_held = skill_now
 	_skill_held = skill_now
 	_touch_skill_pending = false
 	if skill_pressed:

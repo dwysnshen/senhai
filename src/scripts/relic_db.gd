@@ -4,12 +4,12 @@ class_name RelicDB
 
 const WEAPONS := {
 	"dew_wand": {
-		"name": "晨露短杖",
-		"role": "均衡连射",
-		"desc": "左键：轻快光弹连射（4.4发/秒）\n右键：扇形 5 枚光羽爆发（CD 3.0s）",
-		"damage": 10,
+		"name": "晨露长杖",
+		"role": "轻法走A",
+		"desc": "左键：轻快光弹连射（攻击移速 75%）\n右键：扇形 5 枚光羽瞬发爆发（CD 3.0s）",
+		"damage": 8,
 		"fire_rate": 4.4,
-		"speed": 520.0,
+		"speed": 550.0,
 		"pierce": 0,
 		"homing": 0.0,
 		"knockback": 1.0,
@@ -17,41 +17,13 @@ const WEAPONS := {
 		"color": Color(0.50, 0.90, 0.88),
 		"radius": 5.6,
 	},
-	"tree_cannon": {
-		"name": "古树重炮",
-		"role": "贯穿重击",
-		"desc": "左键：穿透 2 怪的重击光弹（2.4发/秒）\n右键：发射高伤贯穿光炮（CD 4.2s）",
-		"damage": 18,
-		"fire_rate": 2.4,
-		"speed": 460.0,
-		"pierce": 2,
-		"homing": 0.0,
-		"knockback": 1.85,
-		"skill_cd": 4.2,
-		"color": Color(0.95, 0.75, 0.34),
-		"radius": 8.4,
-	},
-	"azure_bell": {
-		"name": "幽蓝铃铛",
-		"role": "追踪护体",
-		"desc": "左键：微追踪浮游光蝶（3.8发/秒）\n右键：召唤 3 枚护体星环撞怪消弹（CD 4.5s）",
-		"damage": 9,
-		"fire_rate": 3.8,
-		"speed": 430.0,
-		"pierce": 0,
-		"homing": 3.6,
-		"knockback": 0.85,
-		"skill_cd": 4.5,
-		"color": Color(0.54, 0.78, 0.98),
-		"radius": 6.0,
-	},
 	"forest_blade": {
-		"name": "森海光刃",
-		"role": "近战重斩",
-		"desc": "左键：蓄力感近战重斩（可劈消弹幕）\n右键：突进旋风新月斩 + 穿透剑气（CD 3.2s）",
-		"damage": 24,
-		"fire_rate": 1.95,
-		"speed": 560.0,
+		"name": "森海太刀",
+		"role": "太刀居合",
+		"desc": "左键：沉稳三段连斩（可边走位边劈消弹幕）\n右键：居合预备式 + 左键残影瞬斩（CD 3.2s）",
+		"damage": 16,
+		"fire_rate": 1.65,
+		"speed": 600.0,
 		"pierce": 2,
 		"homing": 0.0,
 		"knockback": 2.35,
@@ -59,6 +31,21 @@ const WEAPONS := {
 		"color": Color(0.38, 0.96, 0.72),
 		"radius": 10.0,
 		"is_melee": true,
+	},
+	"forest_bow": {
+		"name": "森林长弓",
+		"role": "蓄力狙击",
+		"desc": "左键：拉弓蓄力贯穿箭（蓄力移速 45%）\n右键：扇形 7 枚光箭齐射（CD 3.6s）",
+		"damage": 14,
+		"fire_rate": 2.3,
+		"speed": 780.0,
+		"pierce": 3,
+		"homing": 0.0,
+		"knockback": 1.6,
+		"skill_cd": 3.6,
+		"color": Color(0.45, 0.92, 0.78),
+		"radius": 6.4,
+		"is_bow": true,
 	},
 }
 
@@ -71,20 +58,20 @@ const FACTIONS := {
 
 const RESONANCE_TIPS := {
 	"gold": {
-		2: "辉光2件共鸣：暴击率 +18%（1.6倍伤害）",
+		2: "辉光2件共鸣：暴击率 +20%（1.75倍伤害）",
 		4: "辉光4件共鸣：所有光弹可额外弹射墙壁 1 次",
 	},
 	"aqua": {
-		2: "灵泉2件共鸣：专属技冷却 -20%，水泡带减速",
+		2: "灵泉2件共鸣：专属技冷却 -22%，水泡带减速",
 		4: "灵泉4件共鸣：冲刺额外生成 2 个连锁水泡",
 	},
 	"thorn": {
-		2: "荆棘2件共鸣：满血清房额外 +2 孢子",
+		2: "荆棘2件共鸣：满血清房额外 +3 孢子",
 		4: "荆棘4件共鸣：进入战斗房自动获得 1 层护盾",
 	},
 	"void": {
 		2: "秘影2件共鸣：蚀影爆裂伤害 +50% 并波及周围",
-		4: "秘影4件共鸣：蚀影爆裂使敌人额外易伤 20%",
+		4: "秘影4件共鸣：蚀影爆裂使敌人额外易伤 25%",
 	},
 }
 
@@ -94,24 +81,24 @@ const RELICS := {
 		"name": "辉光露珠",
 		"faction": "gold",
 		"tag": "辉光·金",
-		"desc": "光弹基础伤害 +3，弹速微幅提升",
-		"icon": "res://assets/smoke/gemini/icons/icon_droplet.png",
+		"desc": "全武器伤害 +18%，弹速/太刀挥砍距离 +12%",
+		"icon": "res://assets/smoke/gemini/icons/relic_dewdrop.png",
 		"is_duo": false,
 	},
 	"twin_leaf": {
 		"name": "双生金叶",
 		"faction": "gold",
 		"tag": "辉光·金",
-		"desc": "每次多射 1 发光弹，单发伤害 -1",
-		"icon": "res://assets/smoke/gemini/icons/icon_leaf.png",
+		"desc": "每次多射 1 发光弹（太刀附带剑气），单发伤害 -12%",
+		"icon": "res://assets/smoke/gemini/icons/relic_twin_leaf.png",
 		"is_duo": false,
 	},
 	"gold_prism": {
 		"name": "折光棱晶",
 		"faction": "gold",
 		"tag": "辉光·金",
-		"desc": "光弹命中后向两侧分裂 2 枚小光刺（45%伤害）",
-		"icon": "res://assets/smoke/gemini/icons/icon_fluorite.png",
+		"desc": "命中敌人后向两侧分裂 2 枚小光刺（45%伤害）",
+		"icon": "res://assets/smoke/gemini/icons/relic_gold_prism.png",
 		"is_duo": false,
 	},
 	# ---- 灵泉（青）：机动/水泡/冷却 ----
@@ -120,7 +107,7 @@ const RELICS := {
 		"faction": "aqua",
 		"tag": "灵泉·青",
 		"desc": "冲刺冷却 -28%，冲刺后短时移速更快",
-		"icon": "res://assets/smoke/gemini/icons/icon_dandelion.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_dandelion.png",
 		"is_duo": false,
 	},
 	"bellflower": {
@@ -128,7 +115,7 @@ const RELICS := {
 		"faction": "aqua",
 		"tag": "灵泉·青",
 		"desc": "移速 +15%，冲刺无敌帧 +0.12s",
-		"icon": "res://assets/smoke/gemini/icons/icon_bellflower.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_bellflower.png",
 		"is_duo": false,
 	},
 	"aqua_bubble": {
@@ -136,7 +123,7 @@ const RELICS := {
 		"faction": "aqua",
 		"tag": "灵泉·青",
 		"desc": "冲刺留下水泡（1秒后或被光弹穿过时爆裂）",
-		"icon": "res://assets/smoke/gemini/icons/icon_droplet.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_aqua_bubble.png",
 		"is_duo": false,
 	},
 	# ---- 荆棘（绿）：生存/护盾/反击 ----
@@ -145,15 +132,15 @@ const RELICS := {
 		"faction": "thorn",
 		"tag": "荆棘·绿",
 		"desc": "最大生命 +2，每清 3 个战斗房回 1 血",
-		"icon": "res://assets/smoke/gemini/icons/icon_bark.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_bark.png",
 		"is_duo": false,
 	},
 	"fluorite": {
 		"name": "萤石护心",
 		"faction": "thorn",
 		"tag": "荆棘·绿",
-		"desc": "孢子吸附范围翻倍，护盾 +1",
-		"icon": "res://assets/smoke/gemini/icons/icon_fluorite.png",
+		"desc": "战斗获取孢子 +25%，获取时立即 +2 护盾",
+		"icon": "res://assets/smoke/gemini/icons/relic_fluorite.png",
 		"is_duo": false,
 	},
 	"thorn_briar": {
@@ -161,7 +148,7 @@ const RELICS := {
 		"faction": "thorn",
 		"tag": "荆棘·绿",
 		"desc": "受伤或擦弹冲刺时，向四周射出 8 枚荆棘刺",
-		"icon": "res://assets/smoke/gemini/icons/icon_leaf.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_thorn_briar.png",
 		"is_duo": false,
 	},
 	# ---- 秘影（紫）：蚀影/连爆/汲取 ----
@@ -169,16 +156,16 @@ const RELICS := {
 		"name": "蚀影孢子",
 		"faction": "void",
 		"tag": "秘影·紫",
-		"desc": "命中叠加蚀影标记，满 3 层触发 14 伤害爆裂",
-		"icon": "res://assets/smoke/gemini/icons/icon_dandelion.png",
+		"desc": "命中叠加蚀影标记，满 3 层触发成长型暗影爆裂",
+		"icon": "res://assets/smoke/gemini/icons/relic_void_spores.png",
 		"is_duo": false,
 	},
 	"void_echo": {
 		"name": "幽影回响",
 		"faction": "void",
 		"tag": "秘影·紫",
-		"desc": "击败敌人时在原地产生暗影冲击波（12 伤害）",
-		"icon": "res://assets/smoke/gemini/icons/icon_bellflower.png",
+		"desc": "击败敌人时在原地产生成长型暗影冲击波",
+		"icon": "res://assets/smoke/gemini/icons/relic_void_echo.png",
 		"is_duo": false,
 	},
 	"void_siphon": {
@@ -186,7 +173,7 @@ const RELICS := {
 		"faction": "void",
 		"tag": "秘影·紫",
 		"desc": "专属技冷却 -25%，每房首击中敌人回 1 护盾",
-		"icon": "res://assets/smoke/gemini/icons/icon_bark.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_void_siphon.png",
 		"is_duo": false,
 	},
 }
@@ -197,7 +184,7 @@ const DUOS := {
 		"req": ["gold", "aqua"],
 		"tag": "双修融合 · 辉光×灵泉",
 		"desc": "光弹穿过水泡直接引爆，并向四周溅射 4 枚追踪水针",
-		"icon": "res://assets/smoke/gemini/icons/icon_fluorite.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_prism_bubble.png",
 		"is_duo": true,
 	},
 	"duo_thorn_void": {
@@ -205,7 +192,7 @@ const DUOS := {
 		"req": ["thorn", "void"],
 		"tag": "双修融合 · 荆棘×秘影",
 		"desc": "反击荆棘刺附带 2 层蚀影，蚀影爆裂范围扩大 50%",
-		"icon": "res://assets/smoke/gemini/icons/icon_leaf.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_thorn_void.png",
 		"is_duo": true,
 	},
 	"duo_gold_void": {
@@ -213,7 +200,7 @@ const DUOS := {
 		"req": ["gold", "void"],
 		"tag": "双修融合 · 辉光×秘影",
 		"desc": "触发蚀影爆裂时额外向附近敌人射出 3 枚追踪光弹",
-		"icon": "res://assets/smoke/gemini/icons/icon_droplet.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_gold_void.png",
 		"is_duo": true,
 	},
 	"duo_aqua_thorn": {
@@ -221,28 +208,108 @@ const DUOS := {
 		"req": ["aqua", "thorn"],
 		"tag": "双修融合 · 灵泉×荆棘",
 		"desc": "水泡爆裂范围 +40%，命中敌人有 35% 概率刷新 1 点护盾",
-		"icon": "res://assets/smoke/gemini/icons/icon_bellflower.png",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_aqua_thorn.png",
 		"is_duo": true,
 	},
 }
 
+
+
+const WEAPON_ASPECTS := {
+	"blade_double_iai": {
+		"name": "残心二连居合",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "居合斩落地后 1.2s 内再按右键可零冷却追加二段折返居合（75% 伤害）",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"blade_all_crescent": {
+		"name": "全段剑气化",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "普攻三段每一刀都必发一道穿透月牙剑气，可联动多重投射与暴击",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"blade_parry_iai": {
+		"name": "见切流光",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "右键居合架势期间格挡弹幕会震碎弹幕、返还 80% 冷却并使下记居合必暴击",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"wand_split_homing": {
+		"name": "露珠分裂追踪",
+		"weapon": "dew_wand",
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "光弹命中后分裂为 2 枚自动追踪附近敌人的小露珠（55% 伤害）",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+		"is_aspect": true,
+	},
+	"wand_overdrive": {
+		"name": "连射蓄压",
+		"weapon": "dew_wand",
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "持续射击每次命中叠加 +7% 攻速（最高 +70% 攻速，停火 1.2s 后衰减）",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+		"is_aspect": true,
+	},
+	"wand_orbit_feathers": {
+		"name": "光羽护体",
+		"weapon": "dew_wand",
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "右键技能冷却 -25%，并额外召唤 3 枚环绕光球自动消弹与撞伤敌人",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+		"is_aspect": true,
+	},
+	"bow_rapid_volley": {
+		"name": "疾风连珠",
+		"weapon": "forest_bow",
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "取消慢速蓄力，按住左键极速连射 3 支扇形半蓄力箭（1.25x 伤害）",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
+		"is_aspect": true,
+	},
+	"bow_star_pierce": {
+		"name": "贯星重矢",
+		"weapon": "forest_bow",
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "蓄力速度提升 20%，满蓄箭矢体型翻倍、无限穿透且伤害再 +45%",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
+		"is_aspect": true,
+	},
+	"bow_backflip": {
+		"name": "后跳散射",
+		"weapon": "forest_bow",
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "右键 7 箭齐射时轻盈向后跃步（带无敌帧）并立刻重置冲刺冷却",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
+		"is_aspect": true,
+	},
+}
 
 static func get_item(rid: String) -> Dictionary:
 	if RELICS.has(rid):
 		return RELICS[rid]
 	if DUOS.has(rid):
 		return DUOS[rid]
+	if WEAPON_ASPECTS.has(rid):
+		return WEAPON_ASPECTS[rid]
 	return {}
 
 
 static func load_icon(res_path: String) -> Texture2D:
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img:
+			return ImageTexture.create_from_image(img)
 	if ResourceLoader.exists(res_path):
 		var res := load(res_path) as Texture2D
 		if res:
 			return res
-	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
-	if img:
-		return ImageTexture.create_from_image(img)
 	return null
 
 
@@ -320,3 +387,20 @@ static func _shuffle(arr: Array[String], rng: RandomNumberGenerator) -> void:
 		var tmp := arr[i]
 		arr[i] = arr[j]
 		arr[j] = tmp
+
+
+static func pick_weapon_aspects(wid: String, owned_aspects: Array[String], rng: RandomNumberGenerator) -> Array[String]:
+	var pool: Array[String] = []
+	for key in WEAPON_ASPECTS.keys():
+		if owned_aspects.has(key):
+			continue
+		if str(WEAPON_ASPECTS[key].get("weapon", "")) == wid:
+			pool.append(str(key))
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: String = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	if pool.size() > 3:
+		pool.resize(3)
+	return pool

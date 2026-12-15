@@ -8,7 +8,7 @@ config_version=5
 config/name="精灵森海"
 config/description="以撒式俯视角肉鸽地牢，带增量式的局外成长。"
 config/version="0.0.1"
-run/main_scene="res://scenes/hub.tscn"
+run/main_scene="res://scenes/title.tscn"
 
 [autoload]
 

@@ -3,15 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://doybbkopdca7g"
-path="res://.godot/imported/enemy_mushroom_34.png-34037ae58b1974159cec7ee6608aea7e.ctex"
-metadata={
-"vram_texture": false
-}
+valid=false
 
 [deps]
 
 source_file="res://assets/smoke/gemini_rgba/enemy_mushroom_34.png"
-dest_files=["res://.godot/imported/enemy_mushroom_34.png-34037ae58b1974159cec7ee6608aea7e.ctex"]
 
 [params]
 

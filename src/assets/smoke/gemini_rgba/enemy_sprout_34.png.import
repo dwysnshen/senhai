@@ -3,15 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8tsmn4rdi2os"
-path="res://.godot/imported/enemy_sprout_34.png-b4842c3fe2a72fb19fcda01beedf53fa.ctex"
-metadata={
-"vram_texture": false
-}
+valid=false
 
 [deps]
 
 source_file="res://assets/smoke/gemini_rgba/enemy_sprout_34.png"
-dest_files=["res://.godot/imported/enemy_sprout_34.png-b4842c3fe2a72fb19fcda01beedf53fa.ctex"]
 
 [params]
 

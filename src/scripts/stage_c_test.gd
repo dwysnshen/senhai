@@ -12,21 +12,42 @@ const ARCH_TEX := "res://assets/smoke/layer1_forest/door_arch.png"
 const BG_HORIZON_TEX := "res://assets/smoke/layer1_forest/bg_forest_horizon.png"
 const FG_UNDERGROWTH_TEX := "res://assets/smoke/layer1_forest/fg_forest_undergrowth.png"
 const PUDDLE_TEX := "res://assets/smoke/layer1_forest/prop_puddle.png"
+const GROUND_SWAMP_TILE := "res://assets/smoke/layer2_swamp/ground_swamp_path.png"
+const BG_SWAMP_HORIZON_TEX := "res://assets/smoke/layer2_swamp/bg_swamp_horizon.png"
+const PUDDLE_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_puddle.png"
+const PILLAR_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_pillar.png"
+const LANTERN_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_lantern.png"
+const WALL_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_wall.png"
+const LOG_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_log.png"
+const CRYSTAL_SWAMP_TEX := "res://assets/smoke/layer2_swamp/prop_swamp_crystal.png"
+const ARCH_SWAMP_TEX := "res://assets/smoke/layer2_swamp/door_swamp_arch.png"
+const GROUND_SANCTUM_TILE := "res://assets/smoke/layer3_sanctum/ground_sanctum_path.png"
+const BG_SANCTUM_HORIZON_TEX := "res://assets/smoke/layer3_sanctum/bg_sanctum_horizon.png"
+const PILLAR_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_pillar.png"
+const LANTERN_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_lantern.png"
+const WALL_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_wall.png"
+const LOG_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_log.png"
+const CRYSTAL_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_crystal.png"
+const ARCH_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/door_sanctum_arch.png"
 
 const HERO_SCENE := preload("res://scenes/hero.tscn")
 const ENEMY_SCRIPT := preload("res://scripts/enemy.gd")
 const POTION_SCRIPT := preload("res://scripts/potion_pickup.gd")
 const RelicDB := preload("res://scripts/relic_db.gd")
+const UiTheme := preload("res://scripts/core/ui_theme.gd")
 
-const ROOM_W := 2800.0
 const ROOM_H := 880.0
-const TOTAL_DEPTH := 8
+var _room_w := 2800.0
+var _walk_band: Array = []
+const TOTAL_DEPTH := 10
+const MAX_FLOORS := 3
 
-const DOOR_POS := {
-	Vector2i.UP: Vector2(2535.0, 435.0),
-	Vector2i.RIGHT: Vector2(2625.0, 580.0),
-	Vector2i.DOWN: Vector2(2535.0, 725.0),
-}
+func _door_pos(dir: Vector2i) -> Vector2:
+	if dir == Vector2i.UP:
+		return Vector2(_room_w - 265.0, 435.0)
+	if dir == Vector2i.DOWN:
+		return Vector2(_room_w - 265.0, 725.0)
+	return Vector2(_room_w - 175.0, 580.0)
 
 const DOOR_META := {
 	"relic": {"title": "◆ 遗物", "color": Color(0.42, 0.90, 0.92)},
@@ -35,8 +56,9 @@ const DOOR_META := {
 	"elite": {"title": "★ 精英", "color": Color(0.95, 0.68, 0.28)},
 	"shop": {"title": "◈ 商人", "color": Color(0.98, 0.84, 0.36)},
 	"event": {"title": "✧ 奇遇", "color": Color(0.76, 0.62, 0.98)},
+	"forge": {"title": "★ 灵锻", "color": Color(0.98, 0.78, 0.32)},
 	"boss": {"title": "☠ 守卫", "color": Color(0.92, 0.34, 0.44)},
-	"next_floor": {"title": "✦ 第 2 层", "color": Color(0.35, 0.92, 0.96)},
+	"next_floor": {"title": "✦ 下一层", "color": Color(0.35, 0.92, 0.96)},
 }
 
 const LAYER_POOLS := {
@@ -78,6 +100,7 @@ var _fg_root: Node2D
 var _walk_floor_poly: Polygon2D
 var _floor_deco: FloorDeco
 var _atmo_layer: AtmosphereLayer
+var _bg_rect: ColorRect
 var _hero: Node2D
 var _cam: Camera2D
 var _chest_visual: ChestVisual
@@ -91,6 +114,8 @@ var _alive := 0
 var _ended := false
 var _settled := false
 var _choosing_relic := false
+var _picking_aspect := false
+var _pending_wave: Array[String] = []
 var _transition_cd := 0.0
 var _pending_choices: Array[String] = []
 var _cur_door_faction := ""
@@ -105,9 +130,12 @@ var _pool_label: Label
 var _skill_label: Label
 var _resonance_label: Label
 var _modal_title: Label
-var _boss_bar_bg: ColorRect
+var _boss_bar_bg: Panel
 var _boss_bar_fill: ColorRect
 var _boss_phase_tick: ColorRect
+var _hp_bar_visual: HpBarVisual
+var _shield_chip: Label
+var _weapon_hud_icon: TextureRect
 var _boss_label: Label
 var _story_idx := 0
 var _banner: Label
@@ -115,7 +143,7 @@ var _toast: Label
 var _toast_left := 0.0
 var _faction_pills: Dictionary = {}
 var _relic_strip: HBoxContainer
-var _res_banner: ColorRect
+var _res_banner: Panel
 var _res_banner_lbl: Label
 var _res_banner_left := 0.0
 var _end_stats_lbl: Label
@@ -160,14 +188,14 @@ func _ready() -> void:
 
 	_hero = HERO_SCENE.instantiate()
 	_hero.position = Vector2(240.0, 650.0)
-	_hero.move_bounds = Rect2(95.0, 340.0, ROOM_W - 190.0, 480.0)
+	_hero.move_bounds = Rect2(95.0, 340.0, _room_w - 190.0, 480.0)
 	_hero.walk_clamp_fn = Callable(self, "_clamp_walkable")
 	_world.add_child(_hero)
 
 	_cam = Camera2D.new()
 	_cam.limit_left = 0
 	_cam.limit_top = 0
-	_cam.limit_right = int(ROOM_W)
+	_cam.limit_right = int(_room_w)
 	_cam.limit_bottom = int(ROOM_H)
 	_cam.zoom = Vector2(0.96, 0.96)
 	_cam.position_smoothing_enabled = true
@@ -198,7 +226,8 @@ func _build_layers() -> void:
 	var pcfg: Dictionary = LAYER_POOLS[_layer_pool]
 	var bg := ColorRect.new()
 	bg.color = Color(0.032, 0.070, 0.115)
-	bg.size = Vector2(ROOM_W, ROOM_H)
+	_bg_rect = bg
+	_bg_rect.size = Vector2(_room_w, ROOM_H)
 	bg.z_index = -14
 	add_child(bg)
 
@@ -226,7 +255,7 @@ func _build_layers() -> void:
 	add_child(_puddles_root)
 
 	_floor_deco = FloorDeco.new()
-	_floor_deco.room_size = Vector2(ROOM_W, ROOM_H)
+	_floor_deco.room_size = Vector2(_room_w, ROOM_H)
 	_floor_deco.is_shoals = (_layer_pool == "mist_shoals")
 	_floor_deco.z_index = -10
 	add_child(_floor_deco)
@@ -242,32 +271,114 @@ func _build_hud() -> void:
 	_door_hint_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(_door_hint_arrow)
 
-	var panel := ColorRect.new()
-	panel.position = Vector2(20, 12)
-	panel.size = Vector2(760, 40)
-	panel.color = Color(0.043, 0.106, 0.169, 0.80)
-	hud.add_child(panel)
+	# 左上：生产级雕花武器徽章 + 锥形金属血条框 + 技能/药瓶/护盾/孢子槽位
+	var hud_frame := TextureRect.new()
+	hud_frame.position = Vector2(14, 10)
+	hud_frame.size = Vector2(390, 127)
+	hud_frame.texture = _load_tex("res://assets/smoke/ui/ui_hud_bar_frame.png")
+	hud_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hud_frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hud_frame)
 
-	_hp_label = _make_label(hud, Vector2(32, 20), 17, Color(0.918, 0.949, 0.969))
-	_spore_label = _make_label(hud, Vector2(210, 20), 17, Color(0.498, 0.890, 0.878))
-	_potion_label = _make_label(hud, Vector2(335, 20), 17, Color(0.32, 0.88, 0.72))
-	_room_label = _make_label(hud, Vector2(495, 20), 17, Color(0.910, 0.635, 0.294))
+	_weapon_hud_icon = TextureRect.new()
+	_weapon_hud_icon.position = Vector2(49, 46)
+	_weapon_hud_icon.size = Vector2(54, 54)
+	_weapon_hud_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_weapon_hud_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_weapon_hud_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_weapon_hud_icon)
 
-	_skill_label = _make_label(hud, Vector2(24, 56), 14, Color(0.55, 0.94, 0.90))
-	# 4 派系共鸣亮灯胶囊条
+	_hp_bar_visual = HpBarVisual.new()
+	_hp_bar_visual.position = Vector2(138, 63)
+	_hp_bar_visual.size = Vector2(230, 20)
+	_hp_bar_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_hp_bar_visual)
+
+	_hp_label = _make_label(hud, Vector2(148, 66), 12, Color(0.99, 0.97, 0.96))
+	_hp_label.size = Vector2(222, 19)
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# 护盾徽章槽（血条右侧）
+	var shield_ico := TextureRect.new()
+	shield_ico.position = Vector2(412, 57)
+	shield_ico.size = Vector2(30, 30)
+	shield_ico.texture = _load_tex("res://assets/smoke/ui/ui_icon_shield_crest.png")
+	shield_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shield_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(shield_ico)
+
+	_shield_chip = Label.new()
+	_shield_chip.position = Vector2(444, 62)
+	_shield_chip.size = Vector2(54, 22)
+	_shield_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shield_chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_shield_chip.add_theme_font_size_override("font_size", 12)
+	_shield_chip.add_theme_color_override("font_color", Color(0.62, 0.90, 1.0))
+	_shield_chip.add_theme_stylebox_override("normal", UiTheme.make_panel_box(0.86, Color(0.38, 0.72, 0.90, 0.72), 6, 1))
+	hud.add_child(_shield_chip)
+
+	# 晨露瓶圆环槽位 + 专属技圆环槽位 + 孢子晶簇计数
+	var pot_ring := TextureRect.new()
+	pot_ring.position = Vector2(144, 96)
+	pot_ring.size = Vector2(42, 42)
+	pot_ring.texture = _load_tex("res://assets/smoke/ui/ui_slot_ring.png")
+	pot_ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pot_ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(pot_ring)
+
+	var pot_ico := TextureRect.new()
+	pot_ico.position = Vector2(152, 104)
+	pot_ico.size = Vector2(26, 26)
+	pot_ico.texture = _load_tex("res://assets/smoke/ui/ui_icon_potion_vial.png")
+	pot_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pot_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(pot_ico)
+
+	_potion_label = _make_label(hud, Vector2(190, 108), 13, Color(0.45, 0.94, 0.76))
+
+	var skl_ring := TextureRect.new()
+	skl_ring.position = Vector2(288, 96)
+	skl_ring.size = Vector2(42, 42)
+	skl_ring.texture = _load_tex("res://assets/smoke/ui/ui_slot_ring.png")
+	skl_ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	skl_ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(skl_ring)
+
+	var skl_ico := TextureRect.new()
+	skl_ico.position = Vector2(296, 104)
+	skl_ico.size = Vector2(26, 26)
+	skl_ico.texture = _load_tex("res://assets/smoke/ui/ui_icon_dawn_lotus.png")
+	skl_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	skl_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(skl_ico)
+
+	_skill_label = _make_label(hud, Vector2(334, 108), 13, Color(0.961, 0.753, 0.396))
+
+	var spr_ico := TextureRect.new()
+	spr_ico.position = Vector2(452, 102)
+	spr_ico.size = Vector2(30, 30)
+	spr_ico.texture = _load_tex("res://assets/smoke/ui/ui_icon_spore_crystal.png")
+	spr_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	spr_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud.add_child(spr_ico)
+
+	_spore_label = _make_label(hud, Vector2(486, 108), 14, Color(0.498, 0.890, 0.878))
+
+	# 4 派系共鸣亮灯胶囊条（下移避免遮挡 HUD 底部圆环）
 	var fac_row := HBoxContainer.new()
-	fac_row.position = Vector2(22, 78)
+	fac_row.position = Vector2(20, 148)
 	fac_row.add_theme_constant_override("separation", 8)
 	hud.add_child(fac_row)
 	for fid in ["gold", "aqua", "thorn", "void"]:
 		var fcfg: Dictionary = RelicDB.FACTIONS[fid]
-		var pill := ColorRect.new()
-		pill.custom_minimum_size = Vector2(108, 22)
-		pill.color = Color(0.05, 0.11, 0.17, 0.82)
+		var pill := Panel.new()
+		pill.custom_minimum_size = Vector2(110, 24)
+		pill.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.82, Color(0.24, 0.44, 0.52, 0.50), 6, 1))
 		fac_row.add_child(pill)
 		var lbl := Label.new()
-		lbl.position = Vector2(6, 2)
-		lbl.size = Vector2(96, 18)
+		lbl.position = Vector2(8, 3)
+		lbl.size = Vector2(94, 18)
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", fcfg["color"])
 		pill.add_child(lbl)
@@ -275,57 +386,75 @@ func _build_hud() -> void:
 
 	# 已持有遗物图标栏
 	_relic_strip = HBoxContainer.new()
-	_relic_strip.position = Vector2(22, 104)
+	_relic_strip.position = Vector2(20, 178)
 	_relic_strip.add_theme_constant_override("separation", 6)
 	hud.add_child(_relic_strip)
 
-	_relic_label = _make_label(hud, Vector2(24, 134), 12, Color(0.75, 0.86, 0.94))
+	_relic_label = _make_label(hud, Vector2(24, 148), 12, Color(0.75, 0.86, 0.94))
 	_relic_label.visible = false
-	_resonance_label = _make_label(hud, Vector2(24, 150), 12, Color(0.95, 0.85, 0.55))
+	_resonance_label = _make_label(hud, Vector2(24, 164), 12, Color(0.95, 0.85, 0.55))
 	_resonance_label.visible = false
 
 	# 共鸣/融合技激活横幅
-	_res_banner = ColorRect.new()
+	_res_banner = Panel.new()
 	_res_banner.position = Vector2(290, 136)
-	_res_banner.size = Vector2(700, 38)
-	_res_banner.color = Color(0.06, 0.14, 0.22, 0.92)
+	_res_banner.size = Vector2(700, 42)
+	_res_banner.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.94, Color(0.961, 0.753, 0.396, 0.85), 10, 2))
 	_res_banner.visible = false
 	hud.add_child(_res_banner)
+	_attach_ornament(_res_banner, Color(0.961, 0.753, 0.396, 0.90), 12.0, false)
 	_res_banner_lbl = Label.new()
-	_res_banner_lbl.position = Vector2(12, 6)
+	_res_banner_lbl.position = Vector2(12, 8)
 	_res_banner_lbl.size = Vector2(676, 26)
 	_res_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_res_banner_lbl.add_theme_font_size_override("font_size", 16)
 	_res_banner_lbl.add_theme_color_override("font_color", Color(0.99, 0.90, 0.48))
 	_res_banner.add_child(_res_banner_lbl)
-	_pool_label = _make_label(hud, Vector2(1010, 62), 14, Color(0.66, 0.90, 0.92))
+
+	# 右上：层数进度 + 关卡胶囊
+	var right_box := Panel.new()
+	right_box.position = Vector2(968, 12)
+	right_box.size = Vector2(294, 72)
+	right_box.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.86, Color(0.28, 0.56, 0.64, 0.62), 10, 1))
+	hud.add_child(right_box)
+	_attach_ornament(right_box, Color(0.498, 0.890, 0.878, 0.72), 10.0, false)
 
 	_progress_bar = FloorProgressBar.new()
-	_progress_bar.position = Vector2(1010, 14)
+	_progress_bar.position = Vector2(986, 16)
 	hud.add_child(_progress_bar)
 
-	_boss_bar_bg = ColorRect.new()
-	_boss_bar_bg.position = Vector2(360, 56)
+	_room_label = _make_label(hud, Vector2(980, 44), 13, Color(0.910, 0.635, 0.294))
+	_pool_label = _make_label(hud, Vector2(980, 62), 12, Color(0.66, 0.90, 0.92))
+
+	_boss_bar_bg = Panel.new()
+	_boss_bar_bg.position = Vector2(360, 20)
 	_boss_bar_bg.size = Vector2(560, 20)
-	_boss_bar_bg.color = Color(0.043, 0.106, 0.169, 0.88)
+	_boss_bar_bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.92, Color(0.910, 0.635, 0.294, 0.72), 6, 1))
 	_boss_bar_bg.visible = false
 	hud.add_child(_boss_bar_bg)
+	_attach_ornament(_boss_bar_bg, Color(0.961, 0.753, 0.396, 0.85), 8.0, false)
 
 	_boss_bar_fill = ColorRect.new()
-	_boss_bar_fill.position = Vector2(362, 58)
+	_boss_bar_fill.position = Vector2(362, 22)
 	_boss_bar_fill.size = Vector2(556, 16)
 	_boss_bar_fill.color = Color(0.82, 0.28, 0.38, 1.0)
 	_boss_bar_fill.visible = false
 	hud.add_child(_boss_bar_fill)
+	var boss_hi := ColorRect.new()
+	boss_hi.position = Vector2(0, 1)
+	boss_hi.size = Vector2(556, 3)
+	boss_hi.color = Color(1.0, 1.0, 1.0, 0.24)
+	boss_hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar_fill.add_child(boss_hi)
 
 	_boss_phase_tick = ColorRect.new()
-	_boss_phase_tick.position = Vector2(639, 56)
+	_boss_phase_tick.position = Vector2(639, 20)
 	_boss_phase_tick.size = Vector2(2, 20)
 	_boss_phase_tick.color = Color(0.98, 0.90, 0.56, 0.85)
 	_boss_phase_tick.visible = false
 	hud.add_child(_boss_phase_tick)
 
-	_boss_label = _make_label(hud, Vector2(360, 78), 15, Color(0.96, 0.94, 0.88))
+	_boss_label = _make_label(hud, Vector2(360, 42), 15, Color(0.96, 0.94, 0.88))
 	_boss_label.size = Vector2(560, 24)
 	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_label.text = "☠ 第 1 层守卫 · 古树石傀儡"
@@ -349,17 +478,26 @@ func _build_hud() -> void:
 	end_dim.color = Color(0.01, 0.03, 0.06, 0.65)
 	_end_panel.add_child(end_dim)
 
-	var end_bg := ColorRect.new()
-	end_bg.position = Vector2(250, 145)
-	end_bg.size = Vector2(780, 430)
-	end_bg.color = Color(0.043, 0.106, 0.169, 0.95)
+	var end_bg := Panel.new()
+	end_bg.position = Vector2(240, 130)
+	end_bg.size = Vector2(800, 460)
+	end_bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.96, Color(0.910, 0.635, 0.294, 0.76), 14, 2))
 	_end_panel.add_child(end_bg)
+	_attach_ornament(end_bg, Color(0.961, 0.753, 0.396, 0.88), 18.0, true)
 
-	var end_border := ColorRect.new()
-	end_border.position = Vector2(250, 145)
-	end_border.size = Vector2(780, 4)
-	end_border.color = Color(0.45, 0.88, 0.86, 0.85)
-	_end_panel.add_child(end_border)
+	var end_left_card := Panel.new()
+	end_left_card.position = Vector2(268, 214)
+	end_left_card.size = Vector2(360, 266)
+	end_left_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.84, Color(0.28, 0.56, 0.64, 0.56), 10, 1))
+	_end_panel.add_child(end_left_card)
+	_attach_ornament(end_left_card, Color(0.498, 0.890, 0.878, 0.72), 10.0, true)
+
+	var end_right_card := Panel.new()
+	end_right_card.position = Vector2(652, 214)
+	end_right_card.size = Vector2(360, 266)
+	end_right_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.84, Color(0.910, 0.635, 0.294, 0.50), 10, 1))
+	_end_panel.add_child(end_right_card)
+	_attach_ornament(end_right_card, Color(0.961, 0.753, 0.396, 0.75), 10.0, true)
 
 	_banner = Label.new()
 	_banner.position = Vector2(270, 166)
@@ -370,31 +508,34 @@ func _build_hud() -> void:
 	_end_panel.add_child(_banner)
 
 	_end_stats_lbl = Label.new()
-	_end_stats_lbl.position = Vector2(285, 224)
-	_end_stats_lbl.size = Vector2(710, 120)
+	_end_stats_lbl.position = Vector2(286, 232)
+	_end_stats_lbl.size = Vector2(324, 234)
+	_end_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_end_stats_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 0.97))
-	_end_stats_lbl.add_theme_font_size_override("font_size", 17)
+	_end_stats_lbl.add_theme_font_size_override("font_size", 16)
 	_end_panel.add_child(_end_stats_lbl)
 
 	_end_build_lbl = Label.new()
-	_end_build_lbl.position = Vector2(285, 348)
-	_end_build_lbl.size = Vector2(710, 130)
+	_end_build_lbl.position = Vector2(670, 232)
+	_end_build_lbl.size = Vector2(324, 234)
 	_end_build_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_end_build_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.88))
-	_end_build_lbl.add_theme_font_size_override("font_size", 15)
+	_end_build_lbl.add_theme_font_size_override("font_size", 14)
 	_end_panel.add_child(_end_build_lbl)
 
 	var hub_btn := Button.new()
-	hub_btn.position = Vector2(410, 504)
-	hub_btn.size = Vector2(220, 46)
-	hub_btn.text = "回到「灯下」（升级）"
+	hub_btn.position = Vector2(400, 506)
+	hub_btn.size = Vector2(228, 48)
+	hub_btn.text = "回到「灯下」（强化）"
+	UiTheme.style_button(hub_btn, "cyan")
 	hub_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/hub.tscn"))
 	_end_panel.add_child(hub_btn)
 
 	var retry_btn := Button.new()
-	retry_btn.position = Vector2(660, 504)
-	retry_btn.size = Vector2(200, 46)
-	retry_btn.text = "再来一局 [R]"
+	retry_btn.position = Vector2(652, 506)
+	retry_btn.size = Vector2(228, 48)
+	retry_btn.text = "◆ 再来一局 [R]"
+	UiTheme.style_button(retry_btn, "gold")
 	retry_btn.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	_end_panel.add_child(retry_btn)
 
@@ -411,6 +552,16 @@ func _make_label(parent: Node, pos: Vector2, font_sz: int, col: Color) -> Label:
 	lbl.add_theme_constant_override("outline_size", 3)
 	parent.add_child(lbl)
 	return lbl
+
+
+func _attach_ornament(parent: Control, accent: Color, corner_len := 12.0, center_wing := false) -> UiTheme.OrnamentFrame:
+	var orn := UiTheme.OrnamentFrame.new()
+	orn.size = parent.size
+	orn.accent_color = accent
+	orn.corner_len = corner_len
+	orn.show_center_wing = center_wing
+	parent.add_child(orn)
+	return orn
 
 
 func _build_relic_modal() -> void:
@@ -431,7 +582,7 @@ func _build_relic_modal() -> void:
 
 	_modal_title = Label.new()
 	var title := _modal_title
-	title.position = Vector2(340, 140)
+	title.position = Vector2(340, 114)
 	title.size = Vector2(600, 44)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text = "森林遗物三选一（点击或按 1 / 2 / 3 选择）"
@@ -441,11 +592,78 @@ func _build_relic_modal() -> void:
 
 	for i in 3:
 		var btn := Button.new()
-		btn.position = Vector2(215 + i * 295, 220)
-		btn.size = Vector2(260, 250)
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		btn.expand_icon = true
+		btn.position = Vector2(198 + i * 302, 168)
+		btn.size = Vector2(276, 408)
+		btn.text = ""
+		btn.flat = true
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+		var frame_tex := TextureRect.new()
+		frame_tex.name = "CardFrame"
+		frame_tex.position = Vector2.ZERO
+		frame_tex.size = btn.size
+		frame_tex.texture = _load_tex("res://assets/smoke/ui/ui_relic_card_frame.png")
+		frame_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		frame_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(frame_tex)
+
+		var altar := AltarRingVisual.new()
+		altar.name = "AltarRing"
+		altar.position = Vector2(58, 84)
+		altar.size = Vector2(160, 120)
+		altar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(altar)
+
+		var key_lbl := Label.new()
+		key_lbl.name = "KeyTag"
+		key_lbl.position = Vector2(196, 68)
+		key_lbl.size = Vector2(40, 20)
+		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key_lbl.text = "[%d]" % (i + 1)
+		key_lbl.add_theme_font_size_override("font_size", 12)
+		key_lbl.add_theme_color_override("font_color", Color(0.75, 0.86, 0.90))
+		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(key_lbl)
+
+		var tag_lbl := Label.new()
+		tag_lbl.name = "TagLbl"
+		tag_lbl.position = Vector2(46, 68)
+		tag_lbl.size = Vector2(174, 20)
+		tag_lbl.add_theme_font_size_override("font_size", 12)
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(tag_lbl)
+
+		var ico_rect := TextureRect.new()
+		ico_rect.name = "IconRect"
+		ico_rect.position = Vector2(88, 94)
+		ico_rect.size = Vector2(100, 100)
+		ico_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(ico_rect)
+
+		var name_lbl := Label.new()
+		name_lbl.name = "NameLbl"
+		name_lbl.position = Vector2(28, 206)
+		name_lbl.size = Vector2(220, 30)
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_lbl.add_theme_font_size_override("font_size", 19)
+		name_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.name = "DescLbl"
+		desc_lbl.position = Vector2(32, 248)
+		desc_lbl.size = Vector2(212, 130)
+		desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 14)
+		desc_lbl.add_theme_color_override("font_color", Color(0.78, 0.90, 0.94))
+		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(desc_lbl)
+
 		var idx := i
 		btn.pressed.connect(func() -> void: _pick_relic(idx))
 		_relic_modal.add_child(btn)
@@ -473,6 +691,8 @@ func _build_relic_modal() -> void:
 		var ebtn := Button.new()
 		ebtn.position = Vector2(215 + i * 295, 225)
 		ebtn.size = Vector2(260, 220)
+		UiTheme.style_button(ebtn, "cyan")
+		_attach_ornament(ebtn, Color(0.910, 0.635, 0.294, 0.78), 12.0, false)
 		var idx := i
 		ebtn.pressed.connect(func() -> void: _on_event_btn(idx))
 		_event_modal.add_child(ebtn)
@@ -482,13 +702,23 @@ func _build_relic_modal() -> void:
 	close_btn.position = Vector2(540, 480)
 	close_btn.size = Vector2(200, 44)
 	close_btn.text = "离开前往下一关"
+	UiTheme.style_button(close_btn, "gold")
 	close_btn.pressed.connect(func() -> void: _close_event_modal())
 	_event_modal.add_child(close_btn)
 
 
 func _refresh_hud(_a = null, _b = null) -> void:
-	_hp_label.text = "生命 %d/%d · 护盾 %d" % [RunState.health, RunState.max_health, RunState.shield]
-	_spore_label.text = "孢子 %d" % RunState.spores
+	_hp_label.text = "HP %d / %d" % [RunState.health, RunState.max_health]
+	if _hp_bar_visual:
+		_hp_bar_visual.update_hp(RunState.health, RunState.max_health)
+	if _shield_chip:
+		_shield_chip.text = "护盾 +%d" % RunState.shield if RunState.shield > 0 else "护盾 0"
+		_shield_chip.modulate.a = 1.0 if RunState.shield > 0 else 0.55
+	if _weapon_hud_icon:
+		var wtex := _load_tex("res://assets/smoke/weapons/weapon_%s.png" % RunState.selected_weapon)
+		if wtex:
+			_weapon_hud_icon.texture = wtex
+	_spore_label.text = "◆ 孢子 %d" % RunState.spores
 	_potion_label.text = "晨露瓶 %d/1 [E]" % RunState.potions
 	var names: Array[String] = []
 	for rid in RunState.relics:
@@ -503,7 +733,7 @@ func _refresh_hud(_a = null, _b = null) -> void:
 	for fid in _faction_pills.keys():
 		var pdata: Dictionary = _faction_pills[fid]
 		var cnt: int = int(fc.get(fid, 0))
-		var bg := pdata["bg"] as ColorRect
+		var bg := pdata["bg"] as Panel
 		var lbl := pdata["lbl"] as Label
 		var fcol: Color = pdata["color"]
 		var pips := ""
@@ -512,11 +742,11 @@ func _refresh_hud(_a = null, _b = null) -> void:
 		var tier_tag := " ★" if cnt >= 4 else (" ◆" if cnt >= 2 else "")
 		lbl.text = "%s %s%s" % [pdata["name"], pips, tier_tag]
 		if cnt >= 4:
-			bg.color = Color(fcol.r * 0.38, fcol.g * 0.38, fcol.b * 0.38, 0.94)
+			bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.94, fcol, 6, 2))
 		elif cnt >= 2:
-			bg.color = Color(fcol.r * 0.24, fcol.g * 0.24, fcol.b * 0.24, 0.90)
+			bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.88, Color(fcol.r, fcol.g, fcol.b, 0.72), 6, 1))
 		else:
-			bg.color = Color(0.05, 0.11, 0.17, 0.80)
+			bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.80, Color(0.24, 0.44, 0.52, 0.45), 6, 1))
 
 	if _relic_strip:
 		for ch in _relic_strip.get_children():
@@ -529,10 +759,10 @@ func _refresh_hud(_a = null, _b = null) -> void:
 			var col := Color(0.98, 0.82, 0.36) if is_duo else Color(0.68, 0.90, 0.92)
 			if not is_duo and RelicDB.FACTIONS.has(info.get("faction", "")):
 				col = RelicDB.FACTIONS[info["faction"]]["color"]
-			var chip := ColorRect.new()
+			var chip := Panel.new()
 			var item_n: String = str(info.get("name", rid))
-			chip.custom_minimum_size = Vector2(float(item_n.length()) * 14.0 + 18.0, 22.0)
-			chip.color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.88)
+			chip.custom_minimum_size = Vector2(float(item_n.length()) * 14.0 + 20.0, 24.0)
+			chip.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.88, Color(col.r, col.g, col.b, 0.65), 6, 1))
 			chip.tooltip_text = "%s\n%s" % [item_n, str(info.get("desc", ""))]
 			var clbl := Label.new()
 			clbl.position = Vector2(6, 2)
@@ -561,11 +791,15 @@ func _refresh_hud(_a = null, _b = null) -> void:
 			type_name = "精英侵蚀"
 		"boss":
 			type_name = "第%d层守卫" % _floor_num
+		"forge":
+			type_name = "武器灵锻屋"
 		"floor2_start":
-			type_name = "幽沼入口"
+			type_name = "古树心核入口" if _floor_num >= 3 else "幽沼入口"
 	var status := "已清" if _room_cleared else "战斗中"
 	if _floor_num == 2:
-		_pool_label.text = "当前生态：荧光幽沼 · 深层秘境"
+		_pool_label.text = "当前生态：荧光幽沼 · 2/3 层"
+	elif _floor_num >= 3:
+		_pool_label.text = "当前生态：枯荣圣殿 · 表层关底 3/3 层"
 	_room_label.text = "第 %d 层 · 第 %d/%d 关 · %s（%s）" % [_floor_num, _depth, TOTAL_DEPTH, type_name, status]
 
 
@@ -578,7 +812,7 @@ func _update_skill_hud() -> void:
 	if _hero and _hero.has_method("skill_cooldown_left"):
 		cd = _hero.skill_cooldown_left()
 	var cd_str := "就绪 [右键/Q]" if cd <= 0.05 else ("冷却 %.1fs" % cd)
-	_skill_label.text = "法器：%s · 专属技：%s" % [wname, cd_str]
+	_skill_label.text = "%s · %s" % [wname, cd_str]
 
 
 func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
@@ -600,7 +834,23 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 				if sp.ends_with("projectile.gd") or sp.ends_with("enemy_bullet.gd") or sp.ends_with("death_burst.gd"):
 					child.queue_free()
 
+	if rtype in ["start", "floor2_start", "rest", "shop", "event", "forge"]:
+		_room_w = 1480.0
+	elif rtype in ["elite", "boss"]:
+		_room_w = 2800.0
+	else:
+		var widths := [2280.0, 2520.0, 2760.0]
+		_room_w = widths[RunRNG.rng.randi() % widths.size()]
+	if _hero:
+		_hero.move_bounds = Rect2(95.0, 340.0, _room_w - 190.0, 480.0)
+	if _cam:
+		_cam.limit_right = int(_room_w)
+	if _bg_rect:
+		_bg_rect.size = Vector2(_room_w, ROOM_H)
+	if _floor_deco:
+		_floor_deco.room_size = Vector2(_room_w, ROOM_H)
 	_layout = _pick_layout(depth, rtype)
+	_gen_walk_band(_room_w, _layout, rtype)
 	_build_room_environment(depth, _layout)
 	var start_yb: Vector2 = _walk_y_bounds(220.0, _layout)
 	_hero.position = Vector2(220.0, (start_yb.x + start_yb.y) * 0.5)
@@ -644,6 +894,13 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 		_roll_next_doors()
 		call_deferred("_open_shop_modal")
 		_show_toast("遇见林间孢子商人：可用孢子采购补给！")
+	elif _room_type == "forge":
+		_room_cleared = true
+		_chest_opened = false
+		_chest_visual.position = Vector2(_room_w * 0.56, 580.0)
+		_chest_visual.visible = true
+		_roll_next_doors()
+		_show_toast("踏入武器灵锻屋：靠近金色灵锻台改造你的武器机制！")
 	elif _room_type == "event":
 		_room_cleared = true
 		_roll_next_doors()
@@ -685,48 +942,49 @@ static func _smooth_band(x: float, pts: Array) -> Vector2:
 	return Vector2(last[1], last[2])
 
 
-func _walk_y_bounds(x: float, layout: int) -> Vector2:
-	# 对标《失落城堡2》画面比例：上方~41%远景林木、中部~45%可行走地面、下方~14-20%前景草丛栅栏
-	if layout == 1:
-		return _smooth_band(x, [
-			[0.0, 455.0, 645.0],
-			[420.0, 460.0, 650.0],
-			[960.0, 380.0, 775.0],
-			[1420.0, 455.0, 705.0],
-			[1940.0, 370.0, 770.0],
-			[2480.0, 395.0, 765.0],
-			[ROOM_W, 400.0, 760.0],
-		])
-	elif layout == 2:
-		return _smooth_band(x, [
-			[0.0, 480.0, 675.0],
-			[460.0, 475.0, 670.0],
-			[920.0, 355.0, 790.0],
-			[1920.0, 355.0, 790.0],
-			[2460.0, 395.0, 765.0],
-			[ROOM_W, 400.0, 760.0],
-		])
-	elif layout == 3:
-		return _smooth_band(x, [
-			[0.0, 500.0, 690.0],
-			[440.0, 495.0, 685.0],
-			[980.0, 365.0, 745.0],
-			[1650.0, 405.0, 785.0],
-			[2440.0, 395.0, 765.0],
-			[ROOM_W, 400.0, 760.0],
-		])
-	return _smooth_band(x, [
-		[0.0, 480.0, 675.0],
-		[460.0, 475.0, 670.0],
-		[960.0, 365.0, 775.0],
-		[1880.0, 370.0, 770.0],
-		[2450.0, 395.0, 765.0],
-		[ROOM_W, 400.0, 760.0],
-	])
+func _gen_walk_band(rw: float, layout: int, rtype: String) -> void:
+	var e_top := RunRNG.rng.randf_range(465.0, 495.0)
+	var e_bot := e_top + RunRNG.rng.randf_range(185.0, 210.0)
+	var pts: Array = [[0.0, e_top, e_bot], [minf(360.0, rw * 0.25), e_top, e_bot]]
+	if rtype in ["start", "floor2_start", "rest", "shop", "event", "forge"]:
+		var mid_x := rw * 0.52
+		pts.append([mid_x, RunRNG.rng.randf_range(375.0, 405.0), RunRNG.rng.randf_range(750.0, 780.0)])
+	else:
+		var mid0 := rw * 0.34
+		var mid1 := rw * 0.52
+		var mid2 := rw * 0.70
+		if layout == 1:
+			# 束腰双滩
+			pts.append([mid0, RunRNG.rng.randf_range(365.0, 395.0), RunRNG.rng.randf_range(760.0, 785.0)])
+			pts.append([mid1, RunRNG.rng.randf_range(445.0, 475.0), RunRNG.rng.randf_range(685.0, 715.0)])
+			pts.append([mid2, RunRNG.rng.randf_range(360.0, 390.0), RunRNG.rng.randf_range(760.0, 790.0)])
+		elif layout == 2:
+			# 宽阔古坛
+			pts.append([mid0, RunRNG.rng.randf_range(348.0, 372.0), RunRNG.rng.randf_range(775.0, 800.0)])
+			pts.append([mid2, RunRNG.rng.randf_range(348.0, 372.0), RunRNG.rng.randf_range(775.0, 800.0)])
+		elif layout == 3:
+			# S型错位林道
+			var flip := RunRNG.rng.randf() < 0.5
+			pts.append([mid0, 360.0 if flip else 415.0, 735.0 if flip else 785.0])
+			pts.append([mid2, 415.0 if flip else 360.0, 785.0 if flip else 735.0])
+		else:
+			# 波浪起伏古道
+			pts.append([mid0, RunRNG.rng.randf_range(365.0, 405.0), RunRNG.rng.randf_range(745.0, 780.0)])
+			pts.append([mid1, RunRNG.rng.randf_range(385.0, 425.0), RunRNG.rng.randf_range(725.0, 760.0)])
+			pts.append([mid2, RunRNG.rng.randf_range(360.0, 395.0), RunRNG.rng.randf_range(755.0, 788.0)])
+	pts.append([rw - 340.0, 395.0, 765.0])
+	pts.append([rw, 400.0, 760.0])
+	_walk_band = pts
+
+
+func _walk_y_bounds(x: float, _layout_id: int) -> Vector2:
+	if _walk_band.is_empty():
+		return Vector2(400.0, 760.0)
+	return _smooth_band(x, _walk_band)
 
 
 func _clamp_walkable(pos: Vector2, margin: float = 24.0) -> Vector2:
-	var cx: float = clampf(pos.x, 95.0, ROOM_W - 95.0)
+	var cx: float = clampf(pos.x, 95.0, _room_w - 95.0)
 	var yb: Vector2 = _walk_y_bounds(cx, _layout)
 	var cy: float = clampf(pos.y, yb.x + margin, yb.y - margin)
 	return Vector2(cx, cy)
@@ -743,8 +1001,8 @@ func _build_room_environment(depth: int, layout: int) -> void:
 	var bot_pts: Array[Vector2] = []
 	var step_x := 60.0
 	var sx := 0.0
-	while sx <= ROOM_W + 1.0:
-		var cx := minf(sx, ROOM_W)
+	while sx <= _room_w + 1.0:
+		var cx := minf(sx, _room_w)
 		var yb := _walk_y_bounds(cx, layout)
 		top_pts.append(Vector2(cx, yb.x))
 		bot_pts.append(Vector2(cx, yb.y))
@@ -756,10 +1014,14 @@ func _build_room_environment(depth: int, layout: int) -> void:
 		poly_pts.append(bot_pts[i])
 	if _walk_floor_poly:
 		_walk_floor_poly.polygon = poly_pts
+		_walk_floor_poly.texture = _load_tex(GROUND_SANCTUM_TILE if _floor_num >= 3 else (GROUND_SWAMP_TILE if _floor_num == 2 else GROUND_TILE))
 		var pcfg_env: Dictionary = LAYER_POOLS[_layer_pool]
-		_walk_floor_poly.modulate = Color(0.42, 0.56, 0.86, 1.0) if _floor_num >= 2 else pcfg_env["tint"]
+		_walk_floor_poly.modulate = Color(0.96, 0.92, 0.84, 1.0) if _floor_num >= 3 else (Color(0.88, 0.94, 0.98, 1.0) if _floor_num == 2 else pcfg_env["tint"])
 	if _atmo_layer:
-		if _floor_num >= 2:
+		if _floor_num >= 3:
+			_atmo_layer.ray_color = Color(0.98, 0.72, 0.34, 0.085)
+			_atmo_layer.dust_color = Color(1.0, 0.84, 0.45, 0.88)
+		elif _floor_num == 2:
 			_atmo_layer.ray_color = Color(0.32, 0.88, 0.98, 0.085)
 			_atmo_layer.dust_color = Color(0.45, 0.96, 1.0, 0.85)
 		else:
@@ -771,15 +1033,15 @@ func _build_room_environment(depth: int, layout: int) -> void:
 	if _bg_root:
 		for bc in _bg_root.get_children():
 			bc.queue_free()
-		var bg_tex := _load_tex(BG_HORIZON_TEX)
+		var bg_tex := _load_tex(BG_SANCTUM_HORIZON_TEX if _floor_num >= 3 else (BG_SWAMP_HORIZON_TEX if _floor_num == 2 else BG_HORIZON_TEX))
 		if bg_tex:
 			var bg_h := 450.0
 			var bg_sc := bg_h / float(bg_tex.get_height())
 			var bw := float(bg_tex.get_width()) * bg_sc
-			var b_count := ceili(ROOM_W / bw) + 1
+			var b_count := ceili(_room_w / bw) + 1
 			for i in b_count:
 				var px := float(i) * bw
-				var mid_x := clampf(px + bw * 0.5, 0.0, ROOM_W)
+				var mid_x := clampf(px + bw * 0.5, 0.0, _room_w)
 				var yb := _walk_y_bounds(mid_x, layout)
 				var bsp := Sprite2D.new()
 				bsp.texture = bg_tex
@@ -787,7 +1049,9 @@ func _build_room_environment(depth: int, layout: int) -> void:
 				bsp.position = Vector2(px, yb.x + 28.0 - bg_h)
 				bsp.scale = Vector2(bg_sc, bg_sc)
 				bsp.flip_h = (i % 2 == 1)
-				if _floor_num >= 2:
+				if _floor_num >= 3:
+					bsp.modulate = Color(0.96, 0.88, 0.74, 1.0)
+				elif _floor_num == 2:
 					bsp.modulate = Color(0.36, 0.52, 0.85, 1.0)
 				else:
 					bsp.modulate = Color(0.84, 0.94, 0.98, 1.0) if _layer_pool == "mist_shoals" else Color(0.92, 0.95, 0.98, 1.0)
@@ -801,10 +1065,10 @@ func _build_room_environment(depth: int, layout: int) -> void:
 		if fg_tex:
 			var fg_sc := 215.0 / float(fg_tex.get_height())
 			var fw := float(fg_tex.get_width()) * fg_sc
-			var f_count := ceili(ROOM_W / fw) + 1
+			var f_count := ceili(_room_w / fw) + 1
 			for i in f_count:
 				var px := float(i) * fw
-				var mid_x := clampf(px + fw * 0.5, 0.0, ROOM_W)
+				var mid_x := clampf(px + fw * 0.5, 0.0, _room_w)
 				var yb := _walk_y_bounds(mid_x, layout)
 				var fsp := Sprite2D.new()
 				fsp.texture = fg_tex
@@ -812,30 +1076,22 @@ func _build_room_environment(depth: int, layout: int) -> void:
 				fsp.position = Vector2(px, yb.y - 54.0)
 				fsp.scale = Vector2(fg_sc, fg_sc)
 				fsp.flip_h = (i % 2 == 1)
-				fsp.modulate = Color(0.38, 0.62, 0.88, 0.96) if _floor_num >= 2 else Color(0.84, 0.92, 0.96, 0.96)
+				fsp.modulate = Color(0.76, 0.68, 0.44, 0.96) if _floor_num >= 3 else (Color(0.38, 0.62, 0.88, 0.96) if _floor_num == 2 else Color(0.84, 0.92, 0.96, 0.96))
 				_fg_root.add_child(fsp)
 
-	# 低视角透视浅水洼（落在收紧后的宽阔区低洼处）
-	if layout == 1:
-		_puddles = [
-			{"pos": Vector2(1080, 600), "rx": 140.0, "ry": 50.0},
-			{"pos": Vector2(1980, 630), "rx": 135.0, "ry": 48.0},
-		]
-	elif _layer_pool == "mist_shoals":
-		_puddles = [
-			{"pos": Vector2(1140, 685), "rx": 130.0, "ry": 46.0},
-			{"pos": Vector2(1780, 465), "rx": 135.0, "ry": 48.0},
-		]
-	else:
-		_puddles = [
-			{"pos": Vector2(1220, 690), "rx": 115.0, "ry": 42.0},
-			{"pos": Vector2(1820, 455), "rx": 120.0, "ry": 44.0},
-		]
+	# 自适应房间宽度的随机浅水洼
+	_puddles.clear()
+	var p_cnt := 1 if _room_w < 1800.0 else 2
+	for pi in p_cnt:
+		var px_p := _room_w * (0.48 if p_cnt == 1 else (0.38 if pi == 0 else 0.65)) + RunRNG.rng.randf_range(-90.0, 90.0)
+		var py_b := _walk_y_bounds(px_p, layout)
+		var py_p := RunRNG.rng.randf_range(py_b.x + 85.0, py_b.y - 85.0)
+		_puddles.append({"pos": Vector2(px_p, py_p), "rx": RunRNG.rng.randf_range(110.0, 140.0), "ry": RunRNG.rng.randf_range(40.0, 50.0)})
 	_floor_deco.update_deco(layout, _puddles, top_pts, bot_pts)
 	if _puddles_root:
 		for pc in _puddles_root.get_children():
 			pc.queue_free()
-		var p_tex := _load_tex(PUDDLE_TEX)
+		var p_tex := _load_tex(PUDDLE_SWAMP_TEX if _floor_num >= 2 else PUDDLE_TEX)
 		if p_tex:
 			for w in _puddles:
 				var psp := Sprite2D.new()
@@ -850,46 +1106,35 @@ func _build_room_environment(depth: int, layout: int) -> void:
 					psp.modulate = Color(0.86, 0.96, 1.0, 0.92) if _layer_pool == "mist_shoals" else Color(0.82, 0.90, 0.96, 0.88)
 				_puddles_root.add_child(psp)
 
-	# 贴地路灯（沿窄路入口与宽阔区边缘分布）
-	_add_prop(LANTERN_TEX, Vector2(360, _walk_y_bounds(360.0, layout).x + 22.0), 0.34, 20.0, false, true, 0.43)
-	_add_prop(LANTERN_TEX, Vector2(1420, _walk_y_bounds(1420.0, layout).x + 24.0), 0.34, 20.0, false, true, 0.43)
-	_add_prop(LANTERN_TEX, Vector2(2260, 430), 0.34, 20.0, false, true, 0.43)
-	_add_prop(LANTERN_TEX, Vector2(2260, 725), 0.34, 20.0, false, true, 0.43)
+	var lantern_tex := LANTERN_SANCTUM_TEX if _floor_num >= 3 else (LANTERN_SWAMP_TEX if _floor_num == 2 else LANTERN_TEX)
+	var wall_tex := WALL_SANCTUM_TEX if _floor_num >= 3 else (WALL_SWAMP_TEX if _floor_num == 2 else WALL_TEX)
+	var log_tex := LOG_SANCTUM_TEX if _floor_num >= 3 else (LOG_SWAMP_TEX if _floor_num == 2 else LOG_TEX)
+	var pillar_tex := PILLAR_SANCTUM_TEX if _floor_num >= 3 else (PILLAR_SWAMP_TEX if _floor_num == 2 else PILLAR_TEX)
+	var accent_tex := CRYSTAL_SANCTUM_TEX if _floor_num >= 3 else (CRYSTAL_SWAMP_TEX if _floor_num == 2 else PILLAR_TEX)
 
-	# 窄路出口外侧装点断墙，强化林道收窄感
-	_add_prop(WALL_TEX, Vector2(540, _walk_y_bounds(540.0, layout).x + 20.0), 0.38, 40.0, true, false, 0.29)
+	# 贴地路灯（自适应房间长度）
+	_add_prop(lantern_tex, Vector2(320.0, _walk_y_bounds(320.0, layout).x + 22.0), 0.34, 20.0, false, true, 0.43)
+	_add_prop(lantern_tex, Vector2(_room_w * 0.5, _walk_y_bounds(_room_w * 0.5, layout).x + 24.0), 0.34, 20.0, false, true, 0.43)
+	_add_prop(lantern_tex, Vector2(_room_w - 480.0, 430.0), 0.34, 20.0, false, true, 0.43)
+	_add_prop(lantern_tex, Vector2(_room_w - 480.0, 725.0), 0.34, 20.0, false, true, 0.43)
 
-	if depth == 1:
-		_add_prop(LOG_TEX, Vector2(980, 695), 0.42, 42.0, true, false, 0.25)
-		_add_prop(WALL_TEX, Vector2(1280, 465), 0.42, 44.0, true, false, 0.29)
-		_add_prop(PILLAR_TEX, Vector2(1385, 495), 0.32, 34.0, true, false, 0.47)
-		_add_prop(LOG_TEX, Vector2(1710, 680), 0.42, 42.0, true, false, 0.25)
-		_add_prop(WALL_TEX, Vector2(2040, 455), 0.38, 40.0, true, false, 0.29)
+	if _room_w < 1800.0:
+		_add_prop(pillar_tex, Vector2(_room_w * 0.42, _walk_y_bounds(_room_w * 0.42, layout).x + 42.0), 0.34, 34.0, true, false, 0.47)
+		_add_prop(accent_tex, Vector2(_room_w * 0.62, _walk_y_bounds(_room_w * 0.62, layout).y - 42.0), 0.32, 32.0, true, false, 0.47)
 		return
 
-	if layout == 0:
-		_add_prop(WALL_TEX, Vector2(960, 455), 0.42, 44.0, true, false, 0.29)
-		_add_prop(LOG_TEX, Vector2(1045, 500), 0.38, 40.0, true, false, 0.25)
-		_add_prop(LOG_TEX, Vector2(1410, 690), 0.43, 44.0, true, false, 0.25)
-		_add_prop(PILLAR_TEX, Vector2(1520, 720), 0.33, 36.0, true, false, 0.47)
-		_add_prop(WALL_TEX, Vector2(1860, 460), 0.42, 44.0, true, false, 0.29)
-	elif layout == 1:
-		_add_prop(LOG_TEX, Vector2(1420, 580), 0.44, 44.0, true, false, 0.25)
-		_add_prop(PILLAR_TEX, Vector2(1020, 515), 0.34, 38.0, true, false, 0.47)
-		_add_prop(WALL_TEX, Vector2(1100, 705), 0.40, 42.0, true, false, 0.29)
-		_add_prop(PILLAR_TEX, Vector2(1820, 610), 0.34, 38.0, true, false, 0.47)
-		_add_prop(WALL_TEX, Vector2(1980, 440), 0.40, 42.0, true, false, 0.29)
-	elif layout == 2:
-		_add_prop(PILLAR_TEX, Vector2(1080, 450), 0.34, 38.0, true, false, 0.47)
-		_add_prop(PILLAR_TEX, Vector2(1080, 710), 0.34, 38.0, true, false, 0.47)
-		_add_prop(PILLAR_TEX, Vector2(1820, 450), 0.34, 38.0, true, false, 0.47)
-		_add_prop(PILLAR_TEX, Vector2(1820, 710), 0.34, 38.0, true, false, 0.47)
-		_add_prop(LOG_TEX, Vector2(860, 720), 0.40, 42.0, true, false, 0.25)
-	else:
-		_add_prop(WALL_TEX, Vector2(980, 475), 0.42, 44.0, true, false, 0.29)
-		_add_prop(LOG_TEX, Vector2(1420, 670), 0.43, 44.0, true, false, 0.25)
-		_add_prop(PILLAR_TEX, Vector2(1515, 710), 0.33, 36.0, true, false, 0.47)
-		_add_prop(WALL_TEX, Vector2(1940, 470), 0.42, 44.0, true, false, 0.29)
+	# 有规律的随机战术掩体（避开出生点与右侧门廊）
+	var prop_pool := [wall_tex, log_tex, pillar_tex, accent_tex]
+	var segs := 4 if _room_w >= 2600.0 else 3
+	var span_x := (_room_w - 1100.0) / float(segs)
+	for si in segs:
+		var tx := 620.0 + (float(si) + 0.5) * span_x + RunRNG.rng.randf_range(-span_x * 0.22, span_x * 0.22)
+		var tyb := _walk_y_bounds(tx, layout)
+		var top_side := (si % 2 == 0) if RunRNG.rng.randf() < 0.75 else (RunRNG.rng.randf() < 0.5)
+		var ty := tyb.x + RunRNG.rng.randf_range(55.0, 95.0) if top_side else tyb.y - RunRNG.rng.randf_range(55.0, 95.0)
+		var tex_pick: String = prop_pool[RunRNG.rng.randi() % prop_pool.size()]
+		var is_tall := (tex_pick == pillar_tex or tex_pick == accent_tex)
+		_add_prop(tex_pick, Vector2(tx, ty), 0.34 if is_tall else 0.42, 36.0 if is_tall else 42.0, true, false, 0.47 if is_tall else 0.27)
 
 
 func _add_prop(tex_path: String, pos: Vector2, sc: float, col_r: float, blocks_bullets: bool, is_lantern: bool, base_ratio: float = 0.35) -> void:
@@ -917,15 +1162,15 @@ func _rebuild_door_arches() -> void:
 	for c in _doors_root.get_children():
 		c.queue_free()
 
-	var arch_tex := _load_tex(ARCH_TEX)
+	var arch_tex := _load_tex(ARCH_SANCTUM_TEX if _floor_num >= 3 else (ARCH_SWAMP_TEX if _floor_num == 2 else ARCH_TEX))
 	if not _room_cleared:
-		for dir in DOOR_POS.keys():
-			_spawn_door_node(DOOR_POS[dir], arch_tex, Color(0.82, 0.36, 0.44), "封印中", false)
+		for dir in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
+			_spawn_door_node(_door_pos(dir), arch_tex, Color(0.82, 0.36, 0.44), "封印中", false)
 		return
 
 	for d in _doors:
 		var dir: Vector2i = d["dir"]
-		if not DOOR_POS.has(dir):
+		if not dir in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 			continue
 		var meta: Dictionary = DOOR_META.get(d["type"], {"title": "下一关", "color": Color(0.5, 0.9, 0.9)})
 		var title_txt := str(meta["title"])
@@ -935,7 +1180,7 @@ func _rebuild_door_arches() -> void:
 			var fcfg: Dictionary = RelicDB.FACTIONS[fac]
 			title_txt = "◆ %s遗物" % fcfg["name"]
 			col = fcfg["color"]
-		_spawn_door_node(DOOR_POS[dir], arch_tex, col, title_txt, true)
+		_spawn_door_node(_door_pos(dir), arch_tex, col, title_txt, true)
 
 
 func _spawn_door_node(pos: Vector2, arch_tex: Texture2D, col: Color, title_txt: String, open: bool) -> void:
@@ -1018,7 +1263,11 @@ func _roll_next_doors() -> void:
 			guard += 1
 		chosen_types.append(candidate)
 
-	if _depth == 3 and RunState.health <= RunState.max_health - 2 and not chosen_types.has("rest"):
+	if _depth == 4 and RunState.weapon_aspects.size() < _floor_num and not chosen_types.has("forge"):
+		chosen_types[0] = "forge"
+	elif _depth >= 5 and _floor_num >= 2 and RunState.weapon_aspects.size() < 2 and not chosen_types.has("forge"):
+		chosen_types[0] = "forge"
+	if (_depth == 3 or _depth == 7) and RunState.health <= RunState.max_health - 2 and not chosen_types.has("rest"):
 		chosen_types[chosen_types.size() - 1] = "rest"
 
 	var f_list := ["gold", "aqua", "thorn", "void"]
@@ -1030,27 +1279,39 @@ func _roll_next_doors() -> void:
 
 
 func _spawn_room_enemies() -> void:
+	_pending_wave.clear()
 	var list: Array[String] = []
-	if _floor_num >= 2:
+	if _floor_num >= 3:
+		if _room_type == "boss":
+			list = ["boss_sanctum", "sanctum_sentinel", "sanctum_acolyte"]
+		elif _room_type == "elite":
+			list = ["sanctum_sentinel", "sanctum_turret", "sanctum_acolyte", "sanctum_stalker"]
+			_pending_wave = ["sanctum_sentinel", "sanctum_stalker", "sanctum_acolyte"]
+		else:
+			list = ["sanctum_stalker", "sanctum_acolyte", "sanctum_rootling", "sanctum_turret"]
+			_pending_wave = ["sanctum_stalker", "sanctum_acolyte", "sanctum_sentinel"]
+	elif _floor_num == 2:
 		if _room_type == "boss":
 			list = ["boss_abyss", "shield_beetle", "spore_mage"]
 		elif _room_type == "elite":
 			list = ["shield_beetle", "totem", "spore_mage", "abyss_stalker"]
+			_pending_wave = ["abyss_stalker", "spore_mage"]
 		elif _depth <= 3:
-			list = ["abyss_stalker", "abyss_stalker", "spore_mage", "sprout"]
+			list = ["abyss_stalker", "swamp_wisp", "spore_mage", "abyss_stalker"]
 		else:
-			list = ["spore_mage", "abyss_stalker", "shield_beetle", "totem", "mushroom"]
+			list = ["spore_mage", "abyss_stalker", "shield_beetle", "totem"]
+			_pending_wave = ["abyss_stalker", "swamp_wisp", "spore_mage"]
 	else:
 		if _room_type == "boss":
 			list = ["guard", "sprout", "sprout", "beetle"]
 		elif _room_type == "elite":
-			list = ["shield_beetle", "totem", "mushroom", "beetle", "sprout"]
+			list = ["mushroom", "mushroom", "beetle", "beetle", "sprout"]
 		elif _depth <= 2:
 			list = ["sprout", "sprout", "beetle", "beetle"]
-		elif _depth <= 4:
-			list = ["sprout", "beetle", "shield_beetle", "mushroom", "totem"]
+		elif _depth <= 5:
+			list = ["sprout", "beetle", "mushroom", "beetle", "sprout"]
 		else:
-			list = ["shield_beetle", "totem", "mushroom", "beetle", "beetle", "sprout"]
+			list = ["mushroom", "beetle", "beetle", "sprout", "mushroom"]
 
 	_alive = list.size()
 	for idx in list.size():
@@ -1058,17 +1319,27 @@ func _spawn_room_enemies() -> void:
 		var e := Area2D.new()
 		e.set_script(ENEMY_SCRIPT)
 		e.setup(kind)
-		e.move_bounds = Rect2(95.0, 340.0, ROOM_W - 190.0, 480.0)
+		if _floor_num == 2 and not e.is_boss:
+			var mult := 1.40 if kind in ["spore_mage", "abyss_stalker"] else 1.65
+			e.max_hp = roundi(float(e.max_hp) * mult)
+			e.hp = e.max_hp
+			e.spore_drop += 1
+		elif _floor_num >= 3 and not e.is_boss:
+			var mult3 := 2.05 if kind in ["spore_mage", "abyss_stalker"] else 2.45
+			e.max_hp = roundi(float(e.max_hp) * mult3)
+			e.hp = e.max_hp
+			e.spore_drop += 2
+		e.move_bounds = Rect2(95.0, 340.0, _room_w - 190.0, 480.0)
 		e.walk_clamp_fn = Callable(self, "_clamp_walkable")
-		var sx := 2140.0 if (kind == "guard" or kind == "boss_abyss") else RunRNG.rng.randf_range(920.0, 2380.0)
+		var sx := _room_w - 640.0 if (kind == "guard" or kind == "boss_abyss" or kind == "boss_sanctum") else RunRNG.rng.randf_range(minf(780.0, _room_w * 0.36), _room_w - 420.0)
 		var syb: Vector2 = _walk_y_bounds(sx, _layout)
-		var sy := 580.0 if (kind == "guard" or kind == "boss_abyss") else RunRNG.rng.randf_range(syb.x + 48.0, syb.y - 48.0)
+		var sy := 580.0 if (kind == "guard" or kind == "boss_abyss" or kind == "boss_sanctum") else RunRNG.rng.randf_range(syb.x + 48.0, syb.y - 48.0)
 		e.position = Vector2(sx, sy)
 		e.died.connect(_on_enemy_died)
-		if kind == "totem":
+		if kind == "totem" or kind == "sanctum_turret":
 			e.summon_requested.connect(_on_boss_summon)
-		if kind == "guard" or kind == "boss_abyss":
-			_boss_name = "第 2 层守卫 · 荧光幽沼主宰" if kind == "boss_abyss" else "第 1 层守卫 · 古树石傀儡"
+		if kind == "guard" or kind == "boss_abyss" or kind == "boss_sanctum":
+			_boss_name = "表层关底 · 枯荣圣殿巨像" if kind == "boss_sanctum" else ("第 2 层守卫 · 荧光幽沼主宰" if kind == "boss_abyss" else "第 1 层守卫 · 古树石傀儡")
 			_boss_bar_bg.visible = true
 			_boss_bar_fill.visible = true
 			_boss_bar_fill.size.x = 556.0
@@ -1091,7 +1362,7 @@ func _on_boss_summon(kind: String, pos: Vector2) -> void:
 	var e := Area2D.new()
 	e.set_script(ENEMY_SCRIPT)
 	e.setup(kind)
-	e.move_bounds = Rect2(95.0, 340.0, ROOM_W - 190.0, 480.0)
+	e.move_bounds = Rect2(95.0, 340.0, _room_w - 190.0, 480.0)
 	e.walk_clamp_fn = Callable(self, "_clamp_walkable")
 	e.position = _clamp_walkable(pos, 40.0)
 	e.died.connect(_on_enemy_died)
@@ -1119,24 +1390,27 @@ func _process(delta: float) -> void:
 
 	if _door_hint_arrow and _cam:
 		var cam_center := _cam.get_screen_center_position()
-		var show_hint := _room_cleared and not _doors.is_empty() and cam_center.x < ROOM_W - 860.0
+		var show_hint := _room_cleared and not _doors.is_empty() and cam_center.x < _room_w - 860.0
 		_door_hint_arrow.update_hint(show_hint)
 
 	if _ended or _choosing_relic:
 		return
 
-	if _room_cleared and (_room_type == "relic" or _room_type == "elite") and not _chest_opened:
+	if _room_cleared and (_room_type == "relic" or _room_type == "elite" or _room_type == "forge") and not _chest_opened:
 		if _hero.position.distance_to(_chest_visual.position) <= 58.0:
 			_chest_opened = true
 			_chest_visual.visible = false
-			_open_relic_picker()
+			if _room_type == "forge":
+				_open_forge_picker()
+			else:
+				_open_relic_picker()
 			return
 
-	var can_enter_door := _room_cleared and ((_room_type != "relic" and _room_type != "elite") or _chest_opened)
+	var can_enter_door := _room_cleared and ((_room_type != "relic" and _room_type != "elite" and _room_type != "forge") or _chest_opened)
 	if can_enter_door and _transition_cd <= 0.0:
 		for d in _doors:
 			var dir: Vector2i = d["dir"]
-			if DOOR_POS.has(dir) and _hero.position.distance_to(DOOR_POS[dir]) <= 50.0:
+			if dir in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN] and _hero.position.distance_to(_door_pos(dir)) <= 50.0:
 				_transition_cd = 0.45
 				_cur_door_faction = str(d.get("faction", ""))
 				if str(d["type"]) == "next_floor":
@@ -1211,8 +1485,24 @@ func _open_starter_blessing() -> void:
 	_relic_modal.visible = true
 
 
+func _open_forge_picker() -> void:
+	var choices := RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng)
+	if choices.is_empty():
+		_open_relic_picker()
+		return
+	_choosing_relic = true
+	_picking_aspect = true
+	_hero.input_locked = true
+	_pending_choices = choices
+	if _modal_title:
+		_modal_title.text = "★ 武器灵锻三选一（机制质变改造，点击或按 1 / 2 / 3）"
+	_populate_relic_cards()
+	_relic_modal.visible = true
+
+
 func _open_relic_picker() -> void:
 	_choosing_relic = true
+	_picking_aspect = false
 	_hero.input_locked = true
 	var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
 	_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos)
@@ -1229,9 +1519,36 @@ func _populate_relic_cards() -> void:
 			var rid := _pending_choices[i]
 			var info: Dictionary = RelicDB.get_item(rid)
 			btn.visible = true
-			btn.text = "[%d] %s（%s）\n\n%s" % [i + 1, info["name"], info["tag"], info["desc"]]
-			btn.icon = RelicDB.load_icon(info["icon"])
-			btn.modulate = Color(1.0, 0.92, 0.65) if info.get("is_duo", false) else Color.WHITE
+			var is_duo := bool(info.get("is_duo", false))
+			var cframe := btn.get_node_or_null("CardFrame") as TextureRect
+			if cframe:
+				cframe.modulate = Color(1.08, 1.02, 0.90) if is_duo else Color(1.0, 1.0, 1.0)
+			var fcol := Color(0.961, 0.753, 0.396) if is_duo else Color(0.498, 0.890, 0.878)
+			if not is_duo and RelicDB.FACTIONS.has(info.get("faction", "")):
+				fcol = RelicDB.FACTIONS[info["faction"]]["color"]
+			var hband := btn.get_node_or_null("HeaderBand") as ColorRect
+			if hband:
+				hband.color = Color(fcol.r, fcol.g, fcol.b, 0.16)
+			var altar := btn.get_node_or_null("AltarRing") as AltarRingVisual
+			if altar:
+				altar.set_ring_color(fcol)
+			var corn := btn.get_node_or_null("CardOrn") as UiTheme.OrnamentFrame
+			if corn:
+				corn.accent_color = Color(fcol.r, fcol.g, fcol.b, 0.86)
+				corn.queue_redraw()
+			var tag_lbl := btn.get_node("TagLbl") as Label
+			var ico_rect := btn.get_node("IconRect") as TextureRect
+			var name_lbl := btn.get_node("NameLbl") as Label
+			var desc_lbl := btn.get_node("DescLbl") as Label
+			if tag_lbl:
+				tag_lbl.text = ("★ 双修融合 · " if is_duo else "◆ ") + str(info["tag"])
+				tag_lbl.add_theme_color_override("font_color", fcol)
+			if ico_rect:
+				ico_rect.texture = RelicDB.load_icon(info["icon"])
+			if name_lbl:
+				name_lbl.text = str(info["name"])
+			if desc_lbl:
+				desc_lbl.text = str(info["desc"])
 		else:
 			btn.visible = false
 
@@ -1453,7 +1770,13 @@ func _pick_relic(idx: int) -> void:
 		return
 	var rid := _pending_choices[idx]
 	Sfx.play("relic", -8.0)
-	var newly := RunState.add_relic(rid)
+	var newly: Array[String] = []
+	if _picking_aspect:
+		RunState.add_aspect(rid)
+		_picking_aspect = false
+		_show_res_banner("★ 武器灵锻完成：%s" % str(RelicDB.get_item(rid).get("name", "")))
+	else:
+		newly = RunState.add_relic(rid)
 	_choosing_relic = false
 	_hero.input_locked = false
 	_relic_modal.visible = false
@@ -1505,8 +1828,9 @@ func _on_enemy_died(kind: String, is_boss: bool) -> void:
 			if rn and is_instance_valid(rn):
 				rn.queue_free()
 		RunState.on_combat_room_cleared()
+		get_tree().call_group("spore_pickup", "trigger_magnet_all")
 		Sfx.play("relic", -8.0)
-		if _floor_num == 1:
+		if _floor_num < MAX_FLOORS:
 			if RunState.health < RunState.max_health:
 				RunState.heal(2)
 			else:
@@ -1514,13 +1838,23 @@ func _on_enemy_died(kind: String, is_boss: bool) -> void:
 			_doors.clear()
 			_doors.append({"dir": Vector2i.RIGHT, "type": "next_floor", "faction": ""})
 			_rebuild_door_arches()
-			_show_res_banner("★ 第 1 层守卫已击败！右侧开启【第 2 层 · 荧光幽沼】传送门！")
-			_show_toast("状态已略微恢复，前往右侧蓝色拱门深入第 2 层！")
+			var next_name := "第 2 层 · 荧光幽沼" if _floor_num == 1 else "第 3 层 · 枯荣圣殿"
+			_show_res_banner("★ 第 %d 层守卫已击败！右侧开启【%s】传送门！" % [_floor_num, next_name])
+			_show_toast("状态已略微恢复，前往右侧拱门深入下一层！")
 			_refresh_hud()
 		else:
 			_finish_run(true)
 		return
+	if _alive <= 1 and not _pending_wave.is_empty() and not _ended:
+		var wave := _pending_wave.duplicate()
+		_pending_wave.clear()
+		for wk in wave:
+			var wx := RunRNG.rng.randf_range(minf(820.0, _room_w * 0.38), _room_w - 440.0)
+			var wyb := _walk_y_bounds(wx, _layout)
+			_on_boss_summon(wk, Vector2(wx, RunRNG.rng.randf_range(wyb.x + 48.0, wyb.y - 48.0)))
+		_show_toast("⚠ 增援波次涌现！")
 	if _alive <= 0 and not _ended and not _room_cleared:
+		get_tree().call_group("spore_pickup", "trigger_magnet_all")
 		_room_cleared = true
 		RunState.on_combat_room_cleared()
 		Sfx.play("relic", -13.0)
@@ -1534,11 +1868,11 @@ func _on_enemy_died(kind: String, is_boss: bool) -> void:
 			_show_toast("清场成功！额外收获 +6 孢子，前往右侧拱门")
 		elif _room_type == "elite":
 			RunState.add_spores(8)
-			_chest_visual.position = Vector2(clampf(_hero.position.x + 140.0, 400.0, 2320.0), clampf(_hero.position.y, 400.0, 920.0))
+			_chest_visual.position = Vector2(clampf(_hero.position.x + 140.0, 400.0, _room_w - 480.0), clampf(_hero.position.y, 400.0, 920.0))
 			_chest_visual.visible = true
 			_show_toast("精英击破！+8 孢子，开启宝箱挑选遗物")
 		elif _room_type == "relic":
-			_chest_visual.position = Vector2(clampf(_hero.position.x + 140.0, 400.0, 2320.0), clampf(_hero.position.y, 400.0, 920.0))
+			_chest_visual.position = Vector2(clampf(_hero.position.x + 140.0, 400.0, _room_w - 480.0), clampf(_hero.position.y, 400.0, 920.0))
 			_chest_visual.visible = true
 			_show_toast("清场成功！开启晶灵宝箱挑选遗物")
 		else:
@@ -1637,13 +1971,15 @@ func _setup_bgm(filename: String) -> void:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img:
+			return ImageTexture.create_from_image(img)
 	if ResourceLoader.exists(res_path):
 		var res := load(res_path) as Texture2D
 		if res:
 			return res
-	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))
-	if img:
-		return ImageTexture.create_from_image(img)
 	return null
 
 
@@ -1828,13 +2164,12 @@ class FloorProgressBar extends Node2D:
 
 	func _draw() -> void:
 		var w := 252.0
-		var h := 44.0
-		draw_rect(Rect2(0, 0, w, h), Color(0.043, 0.106, 0.169, 0.78))
-		draw_rect(Rect2(0, 0, w, h), Color(0.35, 0.62, 0.72, 0.45), false, 1.5)
-		var start_x := 22.0
-		var step := (w - 44.0) / float(maxi(1, _total - 1))
-		var cy := 22.0
-		draw_line(Vector2(start_x, cy), Vector2(start_x + step * (_total - 1), cy), Color(0.35, 0.50, 0.60, 0.6), 2.5)
+		var h := 24.0
+		var start_x := 16.0
+		var step := (w - 32.0) / float(maxi(1, _total - 1))
+		var cy := 12.0
+		draw_line(Vector2(start_x, cy), Vector2(start_x + step * (_total - 1), cy), Color(0.32, 0.54, 0.62, 0.55), 2.5, true)
+
 		for i in _total:
 			var px := start_x + step * i
 			var col := Color(0.28, 0.38, 0.46, 0.75)
@@ -1847,3 +2182,56 @@ class FloorProgressBar extends Node2D:
 			draw_circle(Vector2(px, cy), r, col)
 			if i + 1 == _depth:
 				draw_arc(Vector2(px, cy), r + 3.0, 0.0, TAU, 20, Color(0.95, 1.0, 1.0, 0.95), 1.8)
+
+
+class HpBarVisual extends Control:
+	var _hp := 10
+	var _max_hp := 10
+
+	func update_hp(hp: int, max_hp: int) -> void:
+		_hp = hp
+		_max_hp = maxi(1, max_hp)
+		queue_redraw()
+
+	func _draw() -> void:
+		var bw := size.x
+		var bh := size.y
+		var ratio := clampf(float(_hp) / float(_max_hp), 0.0, 1.0)
+		var fw := (bw - 2.0) * ratio
+		if fw > 1.0:
+			draw_rect(Rect2(1.0, 1.0, fw, bh - 2.0), Color(0.82, 0.24, 0.34, 0.95))
+			draw_rect(Rect2(1.0, 1.0, fw, 4.0), Color(1.0, 0.72, 0.76, 0.42))
+		if _max_hp > 1 and _max_hp <= 24:
+			var seg_w := (bw - 2.0) / float(_max_hp)
+			for i in range(1, _max_hp):
+				var sx := 1.0 + seg_w * float(i)
+				draw_line(Vector2(sx, 1.0), Vector2(sx, bh - 1.0), Color(0.03, 0.07, 0.12, 0.55), 1.0)
+
+
+class AltarRingVisual extends Control:
+	var ring_color := Color(0.498, 0.890, 0.878, 0.85)
+
+	func set_ring_color(col: Color) -> void:
+		ring_color = col
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		# 柔和法阵底辉
+		draw_circle(c, 58.0, Color(ring_color.r, ring_color.g, ring_color.b, 0.07))
+		draw_circle(c, 42.0, Color(ring_color.r, ring_color.g, ring_color.b, 0.10))
+		# 外圈虚线符文环
+		var segs := 16
+		for i in segs:
+			if i % 2 == 0:
+				var a0 := TAU * float(i) / float(segs)
+				var a1 := TAU * float(i + 0.72) / float(segs)
+				draw_arc(c, 54.0, a0, a1, 6, Color(ring_color.r, ring_color.g, ring_color.b, 0.42), 1.2, true)
+		draw_arc(c, 46.0, 0.0, TAU, 32, Color(ring_color.r, ring_color.g, ring_color.b, 0.25), 1.0, true)
+		# 四向星芒点缀
+		for d in [Vector2(0, -56), Vector2(56, 0), Vector2(0, 56), Vector2(-56, 0)]:
+			var p: Vector2 = c + (d as Vector2)
+			draw_colored_polygon(PackedVector2Array([
+				p + Vector2(0, -3.5), p + Vector2(3.5, 0), p + Vector2(0, 3.5), p + Vector2(-3.5, 0)
+			]), Color(ring_color.r, ring_color.g, ring_color.b, 0.72))
+

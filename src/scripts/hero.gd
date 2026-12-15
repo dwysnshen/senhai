@@ -34,9 +34,28 @@ var _dash_dust_cd := 0.0
 var _atk_anim_left := 0.0
 var _atk_anim_dur := 0.22
 var _atk_is_skill := false
+var _iai_stance := false
+var _iai_stance_time := 0.0
+const IAI_MIN_STANCE_TIME := 0.28
+var _iai_dash_left := 0.0
+var _iai_recovery_left := 0.0
+var _iai_dash_vel := Vector2.ZERO
+var _iai_ghost_cd := 0.0
+var _iai_slash_pending := false
+var _iai_slash_aim := Vector2.RIGHT
+var _iai_chain_window := 0.0
+var _iai_parry_crit := false
+var _wand_stacks := 0
+var _wand_stack_decay := 0.0
+var _bow_backflip_left := 0.0
+var _bow_backflip_vel := Vector2.ZERO
+var _blade_step_vel := Vector2.ZERO
+var _blade_step_left := 0.0
 var _slash_dir := 1
 var _combo_step := 0
 var _combo_reset_left := 0.0
+var _bow_charging := false
+var _bow_charge := 0.0
 var _last_aim := Vector2.LEFT
 var _phase := 0.0
 var _time := 0.0
@@ -131,7 +150,28 @@ func _refresh_weapon_visual(force := false) -> void:
 		return
 	var wid: String = RunState.selected_weapon
 	var pose_state := "idle"
-	if wid == "forest_blade" and _atk_anim_left > 0.06:
+	if wid == "forest_blade" and _iai_stance:
+		pose_state = "iaijutsu_0" if _iai_stance_time < 0.08 else "iaijutsu_1"
+	elif wid == "forest_blade" and ((_atk_anim_left > 0.0 and _atk_is_skill) or _iai_recovery_left > 0.0):
+		if _atk_anim_left > 0.0:
+			var prog: float = clampf(1.0 - (_atk_anim_left / maxf(0.01, _atk_anim_dur)), 0.0, 0.999)
+			var f_idx: int = 2
+			if prog < 0.18:
+				f_idx = 2
+			elif prog < 0.40:
+				f_idx = 3
+			elif prog < 0.60:
+				f_idx = 5
+			elif prog < 0.80:
+				f_idx = 6
+			else:
+				f_idx = 7
+			pose_state = "iaijutsu_%d" % f_idx
+		else:
+			pose_state = "iaijutsu_7"
+	elif wid == "forest_blade" and _atk_anim_left > 0.04:
+		pose_state = "move_slash" if _moving else "slash"
+	elif (wid == "forest_bow" and (_bow_charging or _atk_anim_left > 0.05)) or (wid == "dew_wand" and _atk_anim_left > 0.05):
 		pose_state = "slash"
 	elif _moving or _dash_left > 0.0:
 		if _has_run_cycle(wid):
@@ -163,6 +203,11 @@ func _process(delta: float) -> void:
 		_dash_bar.update_cd(_dash_cd, RunState.dash_cooldown())
 	_hit_flash_left = maxf(0.0, _hit_flash_left - delta)
 	_atk_anim_left = maxf(0.0, _atk_anim_left - delta)
+	_iai_recovery_left = maxf(0.0, _iai_recovery_left - delta)
+	_iai_chain_window = maxf(0.0, _iai_chain_window - delta)
+	_wand_stack_decay = maxf(0.0, _wand_stack_decay - delta)
+	if _wand_stack_decay <= 0.0:
+		_wand_stacks = 0
 	_combo_reset_left = maxf(0.0, _combo_reset_left - delta)
 	if _combo_reset_left <= 0.0:
 		_combo_step = 0
@@ -191,13 +236,61 @@ func _process(delta: float) -> void:
 	var aim := _aim_direction()
 	_moving = move.length() > 0.01
 
+	var wid_now: String = RunState.selected_weapon
+	if wid_now != "forest_blade":
+		_iai_stance = false
+		_iai_stance_time = 0.0
+	if wid_now == "forest_bow":
+		if RunState.has_aspect("bow_rapid_volley"):
+			_bow_charging = false
+			_bow_charge = 0.0
+			if InputRouter.fire and _shoot_cd <= 0.0:
+				_fire_bow_rapid(aim)
+		else:
+			var max_c := 0.38 if RunState.has_aspect("bow_star_pierce") else 0.48
+			if InputRouter.fire and _shoot_cd <= 0.0:
+				_bow_charging = true
+				_bow_charge = minf(max_c, _bow_charge + delta)
+			elif _bow_charging:
+				_release_bow_shot(aim)
+	else:
+		_bow_charging = false
+		_bow_charge = 0.0
+
 	_try_dash(move, aim)
-	if _dash_left > 0.0:
+	if _iai_dash_left > 0.0:
+		_iai_dash_left = maxf(0.0, _iai_dash_left - delta)
+		position += _iai_dash_vel * delta
+		_iai_ghost_cd -= delta
+		if _iai_ghost_cd <= 0.0:
+			_iai_ghost_cd = 0.032
+			_spawn_iai_ghost()
+		if _iai_dash_left <= 0.0 and _iai_slash_pending:
+			_iai_slash_pending = false
+			_trigger_iai_apex_slash(_iai_slash_aim)
+	elif _bow_backflip_left > 0.0:
+		_bow_backflip_left = maxf(0.0, _bow_backflip_left - delta)
+		position += _bow_backflip_vel * delta
+	elif _dash_left > 0.0:
 		_dash_left = maxf(0.0, _dash_left - delta)
 		position += _dash_dir * (DASH_DISTANCE / DASH_TIME) * delta
 		_check_perfect_dash()
 	else:
 		var spd := RunState.move_speed() * (1.15 if _dash_boost_left > 0.0 else 1.0)
+		if wid_now == "forest_blade" and (_iai_stance or (_atk_is_skill and _atk_anim_left > 0.0) or _iai_recovery_left > 0.0):
+			spd = 0.0
+		elif wid_now == "forest_blade" and _atk_anim_left > 0.0:
+			spd *= 0.16
+			if _blade_step_left > 0.0:
+				var step_decay := _blade_step_left / 0.16
+				position += _blade_step_vel * step_decay * delta
+				_blade_step_left = maxf(0.0, _blade_step_left - delta)
+		elif wid_now == "forest_blade" and InputRouter.fire and _shoot_cd > 0.0:
+			spd *= 0.90
+		elif wid_now == "forest_bow" and _bow_charging:
+			spd *= 0.45
+		elif wid_now == "dew_wand" and (InputRouter.fire or _shoot_cd > 0.04):
+			spd *= 0.75
 		position += move * spd * delta
 	if walk_clamp_fn.is_valid():
 		position = walk_clamp_fn.call(position)
@@ -205,10 +298,46 @@ func _process(delta: float) -> void:
 		position.x = clampf(position.x, move_bounds.position.x, move_bounds.end.x)
 		position.y = clampf(position.y, move_bounds.position.y, move_bounds.end.y)
 
-	if InputRouter.fire:
-		_try_shoot(aim)
-	if InputRouter.skill_pressed:
-		_try_skill(aim)
+	if wid_now == "forest_blade":
+		if _iai_stance:
+			_iai_stance_time += delta
+			if RunState.has_aspect("blade_parry_iai"):
+				var hc := hurt_center()
+				for b in get_tree().get_nodes_in_group("enemy_bullet"):
+					var bn := b as Node2D
+					if bn and is_instance_valid(bn) and bn.global_position.distance_to(hc) <= 50.0:
+						bn.queue_free()
+						_iai_parry_crit = true
+						_skill_cd = minf(_skill_cd, 0.5)
+						Sfx.play("parry", -6.0)
+			if InputRouter.fire_pressed:
+				_iai_stance = false
+				_iai_stance_time = 0.0
+				_try_skill(aim)
+			elif not InputRouter.skill_held and _iai_stance_time >= IAI_MIN_STANCE_TIME:
+				_iai_stance = false
+				_iai_stance_time = 0.0
+		else:
+			if InputRouter.skill_pressed and _iai_chain_window > 0.0 and _iai_dash_left <= 0.0 and _iai_recovery_left <= 0.45 and RunState.has_aspect("blade_double_iai"):
+				_iai_chain_window = 0.0
+				var saved_cd := _skill_cd
+				_skill_cd = 0.0
+				_try_skill(aim)
+				_skill_cd = saved_cd
+			elif InputRouter.skill_pressed and _skill_cd <= 0.0 and _atk_anim_left <= 0.06:
+				if TouchControls.active:
+					_try_skill(aim)
+				else:
+					_iai_stance = true
+					_iai_stance_time = 0.0
+					Sfx.play("parry", -10.0)
+			if InputRouter.fire and not _iai_stance and _iai_dash_left <= 0.0 and _iai_recovery_left <= 0.0 and not (_atk_is_skill and _atk_anim_left > 0.0):
+				_try_shoot(aim)
+	else:
+		if InputRouter.fire and wid_now != "forest_bow":
+			_try_shoot(aim)
+		if InputRouter.skill_pressed:
+			_try_skill(aim)
 	if InputRouter.use_pressed and RunState.use_potion():
 		Sfx.play("heal", -9.0)
 		var heal_fx := Node2D.new()
@@ -217,7 +346,9 @@ func _process(delta: float) -> void:
 		heal_fx.base_color = Color(0.32, 0.94, 0.72)
 		get_tree().current_scene.add_child(heal_fx)
 
-	_update_facing(aim)
+	var lock_iai_facing := (wid_now == "forest_blade") and (_iai_dash_left > 0.0 or (_atk_is_skill and _atk_anim_left > 0.0) or _iai_recovery_left > 0.0)
+	if not lock_iai_facing:
+		_update_facing(aim)
 	_animate(delta)
 
 
@@ -237,6 +368,8 @@ func _try_dash(move: Vector2, aim: Vector2) -> void:
 	dashes_used += 1
 	RunState.grant_iframe(DASH_IFRAME)
 	Sfx.play("dash", -10.0)
+	if RunState.has_relic("dandelion"):
+		_dash_boost_left = maxf(_dash_boost_left, 1.1)
 	if RunState.has_relic("aqua_bubble"):
 		_spawn_water_bubble(global_position)
 	var dash_fx := Node2D.new()
@@ -270,7 +403,8 @@ func _check_perfect_dash() -> void:
 
 func _try_shoot(aim: Vector2) -> void:
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
-	var rate: float = float(wcfg.get("fire_rate", 4.0)) * (1.15 if _dash_boost_left > 0.0 else 1.0)
+	var wand_od := (1.0 + float(_wand_stacks) * 0.07) if (RunState.selected_weapon == "dew_wand" and RunState.has_aspect("wand_overdrive")) else 1.0
+	var rate: float = float(wcfg.get("fire_rate", 4.0)) * RunState.fire_rate_mult * (1.15 if _dash_boost_left > 0.0 else 1.0) * wand_od
 	if _shoot_cd > 0.0:
 		return
 	_shoot_cd = 1.0 / maxf(0.5, rate)
@@ -286,32 +420,57 @@ func _try_shoot(aim: Vector2) -> void:
 		_combo_step = (_combo_step + 1) % 3
 		_combo_reset_left = 0.95
 		var is_finisher := (step == 2)
-		_atk_anim_dur = 0.40 if is_finisher else 0.30
+		_atk_anim_dur = 0.30 if is_finisher else 0.24
 		_atk_anim_left = _atk_anim_dur
 		_slash_dir = 1 if step != 1 else -1
-		var lunge := 28.0 if is_finisher else 14.0
-		position += aim * lunge
+		var move_v: Vector2 = InputRouter.move
+		if move_v.length() > 0.1:
+			var step_dir := (move_v.normalized() * 0.45 + aim * 0.55).normalized()
+			_blade_step_vel = step_dir * (230.0 if is_finisher else 190.0)
+			_blade_step_left = 0.16
+		else:
+			_blade_step_vel = Vector2.ZERO
+			_blade_step_left = 0.0
 		if walk_clamp_fn.is_valid():
 			position = walk_clamp_fn.call(position)
 		else:
 			position.x = clampf(position.x, move_bounds.position.x, move_bounds.end.x)
 			position.y = clampf(position.y, move_bounds.position.y, move_bounds.end.y)
-		var dmg_mult := 1.55 if is_finisher else (1.1 if step == 1 else 1.0)
+		var dmg_mult := 1.40 if is_finisher else (1.12 if step == 1 else 1.0)
 		var dmg_val: int = roundi(float(RunState.light_damage()) * dmg_mult)
-		var reach_val := 152.0 if is_finisher else 132.0
+		var reach_mult := (1.12 if RunState.has_relic("dewdrop") else 1.0) * (1.20 if RunState.has_resonance("gold", 4) else 1.0)
+		var reach_val := (152.0 if is_finisher else 132.0) * reach_mult
 		var arc_val := 1.65 if is_finisher else 1.38
 		var knock_val := 3.6 if is_finisher else 2.2
 		var stun_val := 0.42 if is_finisher else 0.25
 		var fx_col := Color(0.98, 0.84, 0.38) if is_finisher else b_col
 		_spawn_weapon_sweep(aim, reach_val, arc_val, dmg_val, knock_val, stun_val, fx_col, true, is_finisher)
+		var wave_cnt: int = (1 if RunState.has_aspect("blade_all_crescent") else 0) + RunState.extra_projectiles + (1 if (is_finisher and RunState.has_resonance("gold", 4)) else 0)
+		for wi in wave_cnt:
+			var w_off := (float(wi) - float(wave_cnt - 1) * 0.5) * 0.20 if wave_cnt > 1 else 0.0
+			var w_dir := aim.rotated(w_off)
+			var bwave := PROJECTILE.instantiate()
+			bwave.direction = w_dir
+			bwave.speed = 600.0 * (1.12 if RunState.has_relic("dewdrop") else 1.0)
+			bwave.damage = maxi(6, roundi(float(dmg_val) * 0.55))
+			bwave.pierce_left = 2
+			bwave.knockback_mult = 1.2
+			bwave.can_split = RunState.has_relic("gold_prism")
+			bwave.applies_void = RunState.has_relic("void_spores")
+			bwave.bullet_color = fx_col
+			bwave.bullet_radius = 8.5
+			bwave.is_crescent = true
+			bwave.bounds = move_bounds
+			bwave.global_position = global_position + hand_offset + w_dir * 22.0
+			get_tree().current_scene.add_child(bwave)
 		shots_fired += 1
 		Sfx.play("slash_heavy" if is_finisher else "slash_light", -4.0 if is_finisher else -6.0)
 		fired.emit(1)
 		return
 
-	_atk_anim_dur = 0.22 if wid == "tree_cannon" else 0.18
+	_atk_anim_dur = 0.18
 	_atk_anim_left = _atk_anim_dur
-	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.3 if wid == "tree_cannon" else 1.0)
+	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.0)
 
 	var count: int = 1 + RunState.extra_projectiles
 	var spread := 0.16 if count > 1 else 0.0
@@ -324,20 +483,103 @@ func _try_shoot(aim: Vector2) -> void:
 		var direction := aim.rotated(angle_offset)
 		var bullet := PROJECTILE.instantiate()
 		bullet.direction = direction
-		bullet.speed = float(wcfg.get("speed", 520.0))
+		bullet.speed = float(wcfg.get("speed", 520.0)) * (1.12 if RunState.has_relic("dewdrop") else 1.0)
 		bullet.damage = RunState.light_damage()
 		bullet.pierce_left = int(wcfg.get("pierce", 0))
 		bullet.homing_strength = float(wcfg.get("homing", 0.0))
 		bullet.knockback_mult = float(wcfg.get("knockback", 1.0))
 		bullet.can_split = RunState.has_relic("gold_prism")
+		bullet.split_homing = (wid == "dew_wand" and RunState.has_aspect("wand_split_homing"))
 		bullet.applies_void = RunState.has_relic("void_spores")
 		bullet.bullet_color = b_col
 		bullet.bullet_radius = b_rad
 		bullet.bounds = move_bounds
 		bullet.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(bullet)
+	if wid == "dew_wand" and RunState.has_aspect("wand_overdrive"):
+		_wand_stacks = mini(10, _wand_stacks + 1)
+		_wand_stack_decay = 1.2
 	shots_fired += count
 	Sfx.play("shoot", -14.0)
+	fired.emit(count)
+
+
+func _fire_bow_rapid(aim: Vector2) -> void:
+	var wcfg: Dictionary = RunState.get_weapon_cfg()
+	_shoot_cd = 0.24 / maxf(0.5, RunState.fire_rate_mult)
+	_last_aim = aim
+	_atk_is_skill = false
+	_atk_anim_dur = 0.16
+	_atk_anim_left = _atk_anim_dur
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
+	var b_col: Color = wcfg.get("color", Color(0.45, 0.92, 0.78))
+	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.1)
+	var count: int = 3 + RunState.extra_projectiles
+	var dmg_val: int = roundi(float(RunState.light_damage()) * 1.25)
+	for i in count:
+		var angle_offset := (float(i) - float(count - 1) * 0.5) * 0.22
+		var direction := aim.rotated(angle_offset)
+		var arrow := PROJECTILE.instantiate()
+		arrow.direction = direction
+		arrow.speed = 780.0 * (1.12 if RunState.has_relic("dewdrop") else 1.0)
+		arrow.damage = dmg_val
+		arrow.pierce_left = 1
+		arrow.knockback_mult = float(wcfg.get("knockback", 1.6))
+		arrow.can_split = RunState.has_relic("gold_prism")
+		arrow.applies_void = RunState.has_relic("void_spores")
+		arrow.bullet_color = b_col
+		arrow.bullet_radius = 6.2
+		arrow.bounds = move_bounds
+		arrow.global_position = global_position + hand_offset + direction * 18.0
+		get_tree().current_scene.add_child(arrow)
+	shots_fired += count
+	Sfx.play("shoot", -12.0)
+	fired.emit(count)
+
+
+func _release_bow_shot(aim: Vector2) -> void:
+	var star := RunState.has_aspect("bow_star_pierce")
+	var max_c := 0.38 if star else 0.48
+	var ratio: float = clampf(_bow_charge / max_c, 0.0, 1.0)
+	_bow_charging = false
+	_bow_charge = 0.0
+	var wcfg: Dictionary = RunState.get_weapon_cfg()
+	var rate: float = float(wcfg.get("fire_rate", 2.2)) * RunState.fire_rate_mult
+	_shoot_cd = 1.0 / maxf(0.5, rate)
+	_last_aim = aim
+	_atk_is_skill = false
+	_atk_anim_dur = 0.22
+	_atk_anim_left = _atk_anim_dur
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
+	var b_col: Color = wcfg.get("color", Color(0.45, 0.92, 0.78))
+	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.0 + ratio * 0.5)
+	var count: int = 1 + RunState.extra_projectiles
+	var spread := 0.13 if count > 1 else 0.0
+	var dmg_mult: float = (1.0 + ratio * 1.30) * (1.45 if (star and ratio >= 0.90) else 1.0)
+	var dmg_val: int = roundi(float(RunState.light_damage()) * dmg_mult)
+	var spd_val: float = (620.0 + ratio * 240.0) * (1.12 if RunState.has_relic("dewdrop") else 1.0)
+	var pierce_val: int = (99 if (star and ratio >= 0.90) else int(wcfg.get("pierce", 3))) if ratio >= 0.70 else 0
+	for i in count:
+		var angle_offset := 0.0
+		if count > 1:
+			angle_offset = (float(i) - float(count - 1) * 0.5) * spread
+		var direction := aim.rotated(angle_offset)
+		var arrow := PROJECTILE.instantiate()
+		arrow.direction = direction
+		arrow.speed = spd_val
+		arrow.damage = dmg_val
+		arrow.pierce_left = pierce_val
+		arrow.homing_strength = 0.0
+		arrow.knockback_mult = float(wcfg.get("knockback", 1.6)) * (1.0 + ratio * 0.5)
+		arrow.can_split = RunState.has_relic("gold_prism")
+		arrow.applies_void = RunState.has_relic("void_spores")
+		arrow.bullet_color = Color(0.75, 1.0, 0.92) if ratio >= 0.85 else b_col
+		arrow.bullet_radius = (11.5 if (star and ratio >= 0.90) else 7.4) if ratio >= 0.85 else 5.8
+		arrow.bounds = move_bounds
+		arrow.global_position = global_position + hand_offset + direction * 18.0
+		get_tree().current_scene.add_child(arrow)
+	shots_fired += count
+	Sfx.play("shoot", -11.0 if ratio >= 0.65 else -14.0)
 	fired.emit(count)
 
 
@@ -345,59 +587,63 @@ func _try_skill(aim: Vector2) -> void:
 	if _skill_cd > 0.0:
 		return
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
-	_skill_cd = float(wcfg.get("skill_cd", 3.0))
+	_skill_cd = RunState.skill_cooldown()
 	_last_aim = aim
 	_atk_is_skill = true
-	_atk_anim_dur = 0.34
-	_atk_anim_left = _atk_anim_dur
-	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
 	var wid: String = RunState.selected_weapon
+	_atk_anim_dur = 0.84 if wid == "forest_blade" else 0.34
+	_atk_anim_left = _atk_anim_dur
+	if wid == "forest_blade":
+		_shoot_cd = maxf(_shoot_cd, 0.84)
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
 
 	if wid == "forest_blade":
+		# 森海居合：0.15s 高速残影突进 -> 驻足拔刀重斩 + 闪光剑气线 + 残心收刀
+		_update_facing(aim)
 		_slash_dir = -_slash_dir
-		position += aim * 44.0
-		if walk_clamp_fn.is_valid():
-			position = walk_clamp_fn.call(position)
-		_perform_melee_slash(aim, 152.0, 2.75, roundi(float(RunState.light_damage()) * 2.1), 2.3, Color(0.45, 0.98, 0.78), true)
-		var wave := PROJECTILE.instantiate()
-		wave.direction = aim
-		wave.speed = 600.0
-		wave.damage = roundi(float(RunState.light_damage()) * 1.8)
-		wave.pierce_left = 6
-		wave.knockback_mult = 2.0
-		wave.applies_void = RunState.has_relic("void_spores")
-		wave.is_skill = true
-		wave.bullet_color = Color(0.42, 0.98, 0.78)
-		wave.bullet_radius = 15.0
-		wave.bounds = move_bounds
-		wave.global_position = global_position + hand_offset + aim * 22.0
-		get_tree().current_scene.add_child(wave)
-		_shake_left = 0.14
-	elif wid == "tree_cannon":
-		_spawn_muzzle_flash(global_position + hand_offset + aim * 22.0, Color(1.0, 0.85, 0.42), 1.8)
-		var beam := PROJECTILE.instantiate()
-		beam.direction = aim
-		beam.speed = 680.0
-		beam.damage = roundi(float(RunState.light_damage()) * 2.5)
-		beam.pierce_left = 8
-		beam.knockback_mult = 2.6
-		beam.applies_void = RunState.has_relic("void_spores")
-		beam.is_skill = true
-		beam.bullet_color = Color(1.0, 0.82, 0.36)
-		beam.bullet_radius = 12.0
-		beam.bounds = move_bounds
-		beam.global_position = global_position + hand_offset + aim * 18.0
-		get_tree().current_scene.add_child(beam)
-		_shake_left = 0.14
-	elif wid == "azure_bell":
-		for i in 3:
-			var orb := OrbitOrb.new()
-			orb.angle = TAU * float(i) / 3.0
-			orb.owner_hero = self
-			orb.damage = maxi(10, roundi(float(RunState.light_damage()) * 1.15))
-			orb.z_index = 4
-			get_tree().current_scene.add_child(orb)
+		_iai_dash_left = 0.15
+		_iai_dash_vel = aim * 1120.0
+		_iai_ghost_cd = 0.0
+		_iai_slash_pending = true
+		_iai_slash_aim = aim
+		RunState.grant_iframe(0.24)
+		_spawn_iai_flash_line(global_position + Vector2(0.0, -34.0), global_position + Vector2(0.0, -34.0) + aim * 175.0)
+		_perform_melee_slash(aim, 165.0, 2.2, roundi(float(RunState.light_damage()) * 0.80), 1.8, Color(0.45, 0.98, 0.78), true)
+		Sfx.play("slash_heavy", -2.0)
+	elif wid == "forest_bow":
+		# 森林长弓：扇形 7 枚光箭齐射
+		_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, Color(0.48, 0.96, 0.82), 1.45)
+		for i in 7:
+			var off := (float(i) - 3.0) * 0.12
+			var dir := aim.rotated(off)
+			var arrow := PROJECTILE.instantiate()
+			arrow.direction = dir
+			arrow.speed = 740.0
+			arrow.damage = maxi(8, roundi(float(RunState.light_damage()) * 0.85))
+			arrow.pierce_left = 2
+			arrow.knockback_mult = 1.4
+			arrow.applies_void = RunState.has_relic("void_spores")
+			arrow.is_skill = true
+			arrow.bullet_color = Color(0.48, 0.96, 0.82)
+			arrow.bullet_radius = 6.8
+			arrow.bounds = move_bounds
+			arrow.global_position = global_position + hand_offset + dir * 18.0
+			get_tree().current_scene.add_child(arrow)
+		if RunState.has_aspect("bow_backflip"):
+			_bow_backflip_left = 0.14
+			_bow_backflip_vel = -aim * 860.0
+			_dash_cd = 0.0
+			RunState.grant_iframe(0.22)
+		_shake_left = 0.10
 	else:
+		if RunState.has_aspect("wand_orbit_feathers"):
+			_skill_cd *= 0.75
+			for oi in 3:
+				var orb := OrbitOrb.new()
+				orb.owner_hero = self
+				orb.angle = TAU * float(oi) / 3.0
+				orb.damage = maxi(6, roundi(float(RunState.light_damage()) * 0.95))
+				get_tree().current_scene.add_child(orb)
 		_spawn_muzzle_flash(global_position + hand_offset + aim * 18.0, Color(0.55, 0.96, 0.88), 1.35)
 		for i in 5:
 			var off := (float(i) - 2.0) * 0.17
@@ -405,7 +651,7 @@ func _try_skill(aim: Vector2) -> void:
 			var feather := PROJECTILE.instantiate()
 			feather.direction = dir
 			feather.speed = 560.0
-			feather.damage = maxi(8, roundi(float(RunState.light_damage()) * 0.9))
+			feather.damage = maxi(6, roundi(float(RunState.light_damage()) * 0.75))
 			feather.pierce_left = 1
 			feather.applies_void = RunState.has_relic("void_spores")
 			feather.is_skill = true
@@ -422,7 +668,7 @@ func _try_skill(aim: Vector2) -> void:
 func _spawn_weapon_sweep(aim: Vector2, reach: float, half_arc: float, dmg: int, knock: float, stun_dur: float, col: Color, clear_bullets: bool, is_finisher: bool) -> void:
 	var sw := MeleeWeaponSweep.new()
 	sw.owner_hero = self
-	sw.weapon_tex = _load_tex("res://assets/smoke/weapons/weapon_forest_blade.png")
+	sw.weapon_tex = null
 	sw.aim_angle = aim.angle()
 	sw.reach = reach
 	sw.half_arc = half_arc
@@ -462,16 +708,34 @@ func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int,
 			var ang_diff := absf(wrapf(to_e.angle() - aim.angle(), -PI, PI))
 			if ang_diff <= half_arc or dist < 38.0:
 				hit_count += 1
+				var final_dmg := dmg
+				var is_crit := RunState.crit_chance > 0.0 and randf() < RunState.crit_chance
+				if is_crit:
+					final_dmg = roundi(float(dmg) * 1.75)
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(dmg, knock)
+					en.take_damage_ex(final_dmg, knock)
 				elif en.has_method("take_damage"):
-					en.take_damage(dmg)
+					en.take_damage(final_dmg)
 				if RunState.has_relic("void_spores") and en.has_method("add_void_stack"):
 					en.add_void_stack(1)
+				if RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
+					RunState.room_siphon_used = true
+					RunState.grant_shield(1)
+				if RunState.has_relic("gold_prism"):
+					for side in [-1.0, 1.0]:
+						var sp := PROJECTILE.instantiate()
+						sp.direction = aim.rotated(side * 0.72)
+						sp.damage = maxi(3, roundi(float(final_dmg) * 0.45))
+						sp.speed = 540.0
+						sp.life = 0.55
+						sp.bullet_color = Color(0.98, 0.88, 0.45)
+						sp.bullet_radius = 4.2
+						sp.global_position = ec
+						get_tree().current_scene.add_child(sp)
 				var spark := Node2D.new()
 				spark.set_script(HIT_BURST_SCRIPT)
 				spark.global_position = ec
-				spark.base_color = col
+				spark.base_color = Color(1.0, 0.85, 0.32) if is_crit else col
 				get_tree().current_scene.add_child(spark)
 	if hit_count > 0:
 		_shake_left = maxf(_shake_left, 0.08)
@@ -504,8 +768,9 @@ func _fire_thorn_ring() -> void:
 		var thorn := PROJECTILE.instantiate()
 		thorn.direction = dir
 		thorn.speed = 460.0
-		thorn.damage = maxi(7, roundi(float(RunState.light_damage()) * 0.85))
+		thorn.damage = maxi(8, roundi(float(RunState.light_damage()) * 0.95))
 		thorn.life = 0.65
+		thorn.pierce_left = 1
 		thorn.applies_void = RunState.has_relic("void_spores") or has_duo
 		thorn.void_stacks_on_hit = 2 if has_duo else 1
 		thorn.bullet_color = Color(0.45, 0.92, 0.52)
@@ -526,8 +791,10 @@ func _update_facing(aim: Vector2) -> void:
 
 
 func _animate(delta: float) -> void:
-	var active := _moving or _dash_left > 0.0
 	var wid: String = RunState.selected_weapon
+	var in_iai := (wid == "forest_blade") and (_iai_stance or (_atk_anim_left > 0.0 and _atk_is_skill) or _iai_recovery_left > 0.0)
+	var blade_rooted := (wid == "forest_blade") and (_atk_anim_left > 0.0)
+	var active := (_moving or _dash_left > 0.0) and not in_iai and not blade_rooted
 	var has_cycle := _has_run_cycle(wid)
 	if active:
 		var speed_mult := 1.45 if _dash_left > 0.0 else 1.0
@@ -561,7 +828,7 @@ func _animate(delta: float) -> void:
 	var bob := 0.0
 	var walk_tilt := 0.0
 	var sx_mult := 1.0
-	var sy_mult := breath
+	var sy_mult := 1.0 if in_iai else breath
 	if active:
 		if has_cycle:
 			# 6帧序列已自带迈腿与摆臂起伏，仅保留极轻微自然奔跑前倾与2px微幅起伏
@@ -588,7 +855,7 @@ func _animate(delta: float) -> void:
 	if _atk_anim_left > 0.0:
 		var p := 1.0 - (_atk_anim_left / maxf(0.01, _atk_anim_dur))
 		var kick := sin(p * PI)
-		if _cur_weapon_id == "forest_blade":
+		if _cur_weapon_id == "forest_blade" and not _atk_is_skill:
 			# 两段节奏：前22%蓄力后仰 -> 中段猛劈前倾 -> 尾段回稳
 			if p < 0.22:
 				var w := sin((p / 0.22) * PI * 0.5)
@@ -602,7 +869,7 @@ func _animate(delta: float) -> void:
 				sy_mult = 1.0 - 0.08 * s
 				pos_off.x -= 10.0 * s * dir_sign
 				rot_off += -0.14 * s * dir_sign
-		elif _cur_weapon_id == "tree_cannon":
+		elif _cur_weapon_id == "forest_bow":
 			sx_mult = 1.0 + 0.06 * kick
 			sy_mult = 1.0 - 0.06 * kick
 			pos_off.x += 5.0 * kick * dir_sign
@@ -646,16 +913,15 @@ func take_hit(amount: int) -> bool:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img:
+			return ImageTexture.create_from_image(img)
 	if ResourceLoader.exists(res_path):
 		var res := load(res_path) as Texture2D
 		if res:
 			return res
-	var abs_path := ProjectSettings.globalize_path(res_path)
-	if not FileAccess.file_exists(res_path) and not FileAccess.file_exists(abs_path):
-		return null
-	var img := Image.load_from_file(abs_path)
-	if img:
-		return ImageTexture.create_from_image(img)
 	return null
 
 
@@ -956,19 +1222,35 @@ class MeleeWeaponSweep extends Node2D:
 				if ang_diff <= blade_window or dist < 38.0:
 					_hit_ids[iid] = true
 					hit_any = true
+					var final_dmg := damage
+					var is_crit := RunState.crit_chance > 0.0 and randf() < RunState.crit_chance
+					if is_crit:
+						final_dmg = roundi(float(damage) * 1.75)
 					if en.has_method("apply_hit_stun"):
 						en.apply_hit_stun(stun_dur)
 					if en.has_method("take_damage_ex"):
-						en.take_damage_ex(damage, knock)
+						en.take_damage_ex(final_dmg, knock)
 					elif en.has_method("take_damage"):
-						en.take_damage(damage)
+						en.take_damage(final_dmg)
 					if RunState.has_relic("void_spores") and en.has_method("add_void_stack"):
 						en.add_void_stack(1)
+					if RunState.has_relic("gold_prism"):
+						var hit_dir := to_e.normalized() if to_e.length() > 1.0 else Vector2.RIGHT.rotated(aim_angle)
+						for side in [-1.0, 1.0]:
+							var sp := PROJECTILE.instantiate()
+							sp.direction = hit_dir.rotated(side * 0.72)
+							sp.damage = maxi(3, roundi(float(final_dmg) * 0.45))
+							sp.speed = 540.0
+							sp.life = 0.55
+							sp.bullet_color = Color(0.98, 0.88, 0.45)
+							sp.bullet_radius = 4.2
+							sp.global_position = ec
+							scene.add_child(sp)
 					if burst_script:
 						var spark := Node2D.new()
 						spark.set_script(burst_script)
 						spark.global_position = ec
-						spark.base_color = base_color
+						spark.base_color = Color(1.0, 0.85, 0.32) if is_crit else base_color
 						scene.add_child(spark)
 		if hit_any:
 			Sfx.play("melee_hit", -3.0 if is_finisher else -5.0)
@@ -986,6 +1268,11 @@ class MeleeWeaponSweep extends Node2D:
 					if b_diff <= blade_window:
 						bn.queue_free()
 						Sfx.play("parry", -9.0)
+		for wb in get_tree().get_nodes_in_group("water_bubble"):
+			var wbn := wb as Node2D
+			if wbn and is_instance_valid(wbn) and wbn.global_position.distance_to(global_position) <= reach + 24.0:
+				if wbn.has_method("trigger_detonate"):
+					wbn.trigger_detonate(true)
 
 	func _draw() -> void:
 		var t := _age / _dur
@@ -1013,3 +1300,96 @@ class MeleeWeaponSweep extends Node2D:
 				var tint := Color(1.0, 1.0, 1.0, a_mult) if is_head else Color(base_color.r, base_color.g, base_color.b, a_mult)
 				draw_texture(weapon_tex, Vector2(-tex_size.x * 0.5, -tex_size.y * 0.78), tint)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _trigger_iai_apex_slash(aim: Vector2) -> void:
+	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
+	_perform_melee_slash(aim, 190.0, 2.5, roundi(float(RunState.light_damage()) * 0.75), 2.8, Color(0.55, 1.0, 0.88), true)
+	_spawn_weapon_sweep(aim, 180.0, 2.0, roundi(float(RunState.light_damage()) * 0.50), 2.2, 0.40, Color(0.62, 1.0, 0.90), true, true)
+	var wave := PROJECTILE.instantiate()
+	wave.direction = aim
+	wave.speed = 700.0
+	wave.damage = roundi(float(RunState.light_damage()) * 1.10)
+	wave.pierce_left = 8
+	wave.knockback_mult = 2.4
+	wave.applies_void = RunState.has_relic("void_spores")
+	wave.is_skill = true
+	wave.bullet_color = Color(0.42, 0.98, 0.78)
+	wave.bullet_radius = 18.0
+	wave.is_crescent = true
+	wave.bounds = move_bounds
+	wave.global_position = global_position + hand_offset + aim * 24.0
+	get_tree().current_scene.add_child(wave)
+	if _iai_parry_crit:
+		_iai_parry_crit = false
+		wave.damage = roundi(float(wave.damage) * 1.75)
+		wave.bullet_color = Color(1.0, 0.88, 0.36)
+	if RunState.has_aspect("blade_double_iai"):
+		_iai_chain_window = 1.2
+	_iai_recovery_left = 0.69
+	_shake_left = 0.18
+	Sfx.play("slash_heavy", -1.0)
+
+
+func _spawn_iai_ghost() -> void:
+	if not _hero_sprite or not _hero_sprite.texture:
+		return
+	var g := IaiGhostFX.new()
+	g.tex = _hero_sprite.texture
+	g.flip_h = _hero_sprite.flip_h
+	g.tex_scale = _rig.scale
+	g.tex_offset = _hero_sprite.offset
+	g.global_position = global_position
+	g.z_index = z_index - 1
+	get_tree().current_scene.add_child(g)
+
+
+func _spawn_iai_flash_line(p0: Vector2, p1: Vector2) -> void:
+	var fl := IaiFlashLineFX.new()
+	fl.p0 = p0
+	fl.p1 = p1
+	fl.z_index = 8
+	get_tree().current_scene.add_child(fl)
+
+
+class IaiGhostFX extends Node2D:
+	var tex: Texture2D
+	var flip_h := false
+	var tex_scale := Vector2.ONE
+	var tex_offset := Vector2.ZERO
+	var _age := 0.0
+	var _dur := 0.24
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		if not tex:
+			return
+		var a := (1.0 - _age / _dur) * 0.55
+		var sx := -tex_scale.x if flip_h else tex_scale.x
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(sx, tex_scale.y))
+		draw_texture(tex, -tex.get_size() * 0.5 + tex_offset, Color(0.38, 0.96, 0.88, a))
+
+
+class IaiFlashLineFX extends Node2D:
+	var p0 := Vector2.ZERO
+	var p1 := Vector2.RIGHT
+	var _age := 0.0
+	var _dur := 0.28
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var a := pow(1.0 - _age / _dur, 1.4)
+		draw_line(p0, p1, Color(0.35, 0.96, 0.86, 0.45 * a), 16.0 * a, true)
+		draw_line(p0, p1, Color(0.92, 1.0, 0.98, 0.95 * a), 4.5 * a, true)
+

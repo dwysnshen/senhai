@@ -12,9 +12,11 @@ var bounce_left := 0
 var homing_strength := 0.0
 var knockback_mult := 1.0
 var can_split := false
+var split_homing := false
 var applies_void := false
 var void_stacks_on_hit := 1
 var is_skill := false
+var is_crescent := false
 var bullet_color := Color(0.498, 0.890, 0.878)
 var bullet_radius := 5.6
 var bounds := Rect2()
@@ -91,6 +93,13 @@ func _find_nearest_enemy(max_dist: float) -> Node2D:
 
 
 func _draw() -> void:
+	if is_crescent:
+		var ang := direction.angle()
+		var r := bullet_radius * 2.2
+		draw_arc(Vector2.ZERO, r, ang - 0.95, ang + 0.95, 16, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.34), bullet_radius * 1.35, true)
+		draw_arc(Vector2.ZERO, r * 1.02, ang - 0.82, ang + 0.82, 16, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.90), bullet_radius * 0.68, true)
+		draw_arc(Vector2.ZERO, r * 1.04, ang - 0.66, ang + 0.66, 14, Color(0.96, 1.0, 1.0, 0.98), bullet_radius * 0.30, true)
+		return
 	draw_circle(Vector2.ZERO, bullet_radius * 1.95, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.20))
 	draw_circle(Vector2.ZERO, bullet_radius, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.85))
 	draw_circle(Vector2.ZERO, bullet_radius * 0.48, Color(0.95, 1.0, 1.0, 1.0))
@@ -109,7 +118,7 @@ func _on_hit(other: Node) -> void:
 	var final_dmg := damage
 	var is_crit := false
 	if RunState.crit_chance > 0.0 and randf() < RunState.crit_chance:
-		final_dmg = roundi(float(damage) * 1.6)
+		final_dmg = roundi(float(damage) * 1.75)
 		is_crit = true
 
 	var spark := HitSpark.new()
@@ -132,6 +141,8 @@ func _on_hit(other: Node) -> void:
 
 	if can_split:
 		_spawn_split_needles(iid)
+	if split_homing:
+		_spawn_homing_dewdrops(iid)
 
 	if pierce_left > 0:
 		pierce_left -= 1
@@ -155,12 +166,13 @@ func _spawn_split_needles(ignore_id: int) -> void:
 		needle.pierce_left = 0
 		needle.bounce_left = 0
 		needle.can_split = false
+		needle.split_homing = false
 		needle.applies_void = split_void
 		needle.bullet_color = Color(0.98, 0.82, 0.34)
 		needle.bullet_radius = 3.8
-		needle._hit_ids = [ignore_id]
+		needle._hit_ids.assign([ignore_id])
 		needle.global_position = global_position + needle.direction * 10.0
-		get_tree().current_scene.add_child(needle)
+		get_tree().current_scene.add_child.call_deferred(needle)
 
 
 func reflect_on_obstacle(obs_pos: Vector2) -> bool:
@@ -193,3 +205,26 @@ class HitSpark extends Node2D:
 		var a := clampf(_t / 0.14, 0.0, 1.0)
 		draw_circle(Vector2.ZERO, 12.0 * (1.2 - a * 0.5), Color(col.r, col.g, col.b, 0.48 * a))
 		draw_circle(Vector2.ZERO, 4.5 * a, Color(0.95, 1.0, 1.0, 0.9 * a))
+
+
+func _spawn_homing_dewdrops(ignore_id: int) -> void:
+	var split_dmg := maxi(3, roundi(float(damage) * 0.55))
+	for side in [-1.0, 1.0]:
+		var drop := duplicate() as Area2D
+		if not drop:
+			continue
+		drop.direction = direction.rotated(side * 0.68)
+		drop.speed = maxf(360.0, speed * 0.82)
+		drop.damage = split_dmg
+		drop.life = 0.72
+		drop.pierce_left = 0
+		drop.bounce_left = 0
+		drop.homing_strength = 7.2
+		drop.can_split = false
+		drop.split_homing = false
+		drop.applies_void = applies_void
+		drop.bullet_color = Color(0.42, 0.96, 0.98)
+		drop.bullet_radius = 4.2
+		drop._hit_ids.assign([ignore_id])
+		drop.global_position = global_position + drop.direction * 10.0
+		get_tree().current_scene.add_child.call_deferred(drop)

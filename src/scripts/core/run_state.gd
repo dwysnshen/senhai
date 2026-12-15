@@ -20,7 +20,7 @@ const BASE_FIRE_RATE := 4.0
 const BASE_MOVE_SPEED := 220.0
 const BASE_DASH_COOLDOWN := 0.8
 
-var selected_weapon := "dew_wand"
+var selected_weapon := "forest_blade"
 var max_health := BASE_MAX_HEALTH
 var health := BASE_MAX_HEALTH
 var spores := 0
@@ -31,11 +31,13 @@ var combat_rooms_cleared := 0
 var enemies_killed := 0
 var run_elapsed := 0.0
 var relics: Array[String] = []
+var weapon_aspects: Array[String] = []
 var faction_counts := {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
 var room_siphon_used := false
 
 # 遗物与局外升级的加成
 var light_damage_bonus := 0
+var damage_mult := 1.0
 var extra_projectiles := 0
 var fire_rate_mult := 1.0
 var move_speed_mult := 1.0
@@ -43,6 +45,8 @@ var dash_cooldown_mult := 1.0
 var skill_cooldown_mult := 1.0
 var dash_iframe_bonus := 0.0
 var pickup_radius_mult := 1.0
+var spore_gain_mult := 1.0
+var _spore_emit_pending := false
 var crit_chance := 0.0
 
 # 测试作弊倍率（不随开局重置，需点重置还原）
@@ -61,7 +65,7 @@ func set_weapon(wid: String) -> void:
 
 
 func get_weapon_cfg() -> Dictionary:
-	return RelicDB.WEAPONS.get(selected_weapon, RelicDB.WEAPONS["dew_wand"])
+	return RelicDB.WEAPONS.get(selected_weapon, RelicDB.WEAPONS["forest_blade"])
 
 
 func reset_run() -> void:
@@ -71,6 +75,7 @@ func reset_run() -> void:
 	shield = 0
 	iframe_left = 0.0
 	light_damage_bonus = 0
+	damage_mult = 1.0
 	extra_projectiles = 0
 	fire_rate_mult = 1.0
 	move_speed_mult = 1.0
@@ -78,6 +83,8 @@ func reset_run() -> void:
 	skill_cooldown_mult = 1.0
 	dash_iframe_bonus = 0.0
 	pickup_radius_mult = 1.0
+	spore_gain_mult = 1.0
+	_spore_emit_pending = false
 	crit_chance = 0.0
 	potions = 0
 	combat_rooms_cleared = 0
@@ -85,6 +92,7 @@ func reset_run() -> void:
 	run_elapsed = 0.0
 	room_siphon_used = false
 	relics.clear()
+	weapon_aspects.clear()
 	faction_counts = {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
 
 	if SaveState.light_lv >= 1:
@@ -111,7 +119,7 @@ func reset_run() -> void:
 
 func light_damage() -> int:
 	var base := int(get_weapon_cfg().get("damage", BASE_LIGHT_DAMAGE))
-	return maxi(1, roundi(float(base + light_damage_bonus) * cheat_damage_mult))
+	return maxi(1, roundi(float(base + light_damage_bonus) * damage_mult * cheat_damage_mult))
 
 
 func light_interval() -> float:
@@ -166,7 +174,15 @@ func heal(amount: int) -> void:
 
 
 func add_spores(amount: int) -> void:
-	spores += amount
+	var gain := maxi(1, roundi(float(amount) * spore_gain_mult)) if amount > 0 else amount
+	spores += gain
+	if not _spore_emit_pending:
+		_spore_emit_pending = true
+		call_deferred("_flush_spores_signal")
+
+
+func _flush_spores_signal() -> void:
+	_spore_emit_pending = false
 	spores_changed.emit(spores)
 
 
@@ -211,10 +227,10 @@ func add_relic(relic_id: String) -> Array[String]:
 	SaveState.unlock_relic(relic_id)
 	match relic_id:
 		"dewdrop":
-			light_damage_bonus += 3
+			damage_mult *= 1.18
 		"twin_leaf":
 			extra_projectiles += 1
-			light_damage_bonus -= 1
+			damage_mult *= 0.88
 		"dandelion":
 			dash_cooldown_mult *= 0.72
 		"bellflower":
@@ -223,8 +239,8 @@ func add_relic(relic_id: String) -> Array[String]:
 		"bark":
 			add_max_health(2)
 		"fluorite":
-			pickup_radius_mult *= 2.0
-			grant_shield(1)
+			spore_gain_mult += 0.25
+			grant_shield(2)
 		"void_siphon":
 			skill_cooldown_mult *= 0.75
 
@@ -237,9 +253,9 @@ func add_relic(relic_id: String) -> Array[String]:
 			if prev < 2 and now >= 2:
 				newly_activated.append(RelicDB.RESONANCE_TIPS[fac][2])
 				if fac == "gold":
-					crit_chance += 0.18
+					crit_chance += 0.20
 				elif fac == "aqua":
-					skill_cooldown_mult *= 0.80
+					skill_cooldown_mult *= 0.78
 			if prev < 4 and now >= 4:
 				newly_activated.append(RelicDB.RESONANCE_TIPS[fac][4])
 
@@ -259,4 +275,16 @@ func on_combat_room_cleared() -> void:
 	if relics.has("bark") and combat_rooms_cleared % 3 == 0:
 		heal(1)
 	if has_resonance("thorn", 2) and health >= max_health:
-		add_spores(2)
+		add_spores(3)
+
+
+func has_aspect(aspect_id: String) -> bool:
+	return weapon_aspects.has(aspect_id)
+
+
+func add_aspect(aspect_id: String) -> bool:
+	if weapon_aspects.has(aspect_id):
+		return false
+	weapon_aspects.append(aspect_id)
+	build_changed.emit()
+	return true

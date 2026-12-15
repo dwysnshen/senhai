@@ -3,15 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buvn5wfprm4t4"
-path="res://.godot/imported/enemy_beetle_34.png-414881978519efa41cb188c3d9bb498d.ctex"
-metadata={
-"vram_texture": false
-}
+valid=false
 
 [deps]
 
 source_file="res://assets/smoke/gemini_rgba/enemy_beetle_34.png"
-dest_files=["res://.godot/imported/enemy_beetle_34.png-414881978519efa41cb188c3d9bb498d.ctex"]
 
 [params]
 
