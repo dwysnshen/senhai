@@ -529,6 +529,7 @@ func _fire_bow_rapid(aim: Vector2) -> void:
 		arrow.applies_void = RunState.has_relic("void_spores")
 		arrow.bullet_color = b_col
 		arrow.bullet_radius = 6.2
+		arrow.is_arrow = true
 		arrow.bounds = move_bounds
 		arrow.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(arrow)
@@ -575,6 +576,8 @@ func _release_bow_shot(aim: Vector2) -> void:
 		arrow.applies_void = RunState.has_relic("void_spores")
 		arrow.bullet_color = Color(0.75, 1.0, 0.92) if ratio >= 0.85 else b_col
 		arrow.bullet_radius = (11.5 if (star and ratio >= 0.90) else 7.4) if ratio >= 0.85 else 5.8
+		arrow.is_arrow = true
+		arrow.is_star_arrow = (star and ratio >= 0.90)
 		arrow.bounds = move_bounds
 		arrow.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(arrow)
@@ -626,6 +629,7 @@ func _try_skill(aim: Vector2) -> void:
 			arrow.is_skill = true
 			arrow.bullet_color = Color(0.48, 0.96, 0.82)
 			arrow.bullet_radius = 6.8
+			arrow.is_arrow = true
 			arrow.bounds = move_bounds
 			arrow.global_position = global_position + hand_offset + dir * 18.0
 			get_tree().current_scene.add_child(arrow)

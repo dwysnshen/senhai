@@ -29,6 +29,7 @@ const WALL_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_wall.p
 const LOG_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_log.png"
 const CRYSTAL_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_crystal.png"
 const ARCH_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/door_sanctum_arch.png"
+const EVENT_CABIN_TEAPOT_TEX := "res://assets/smoke/events/event_cabin_teapot.png"
 
 const HERO_SCENE := preload("res://scenes/hero.tscn")
 const ENEMY_SCRIPT := preload("res://scripts/enemy.gd")
@@ -153,9 +154,18 @@ var _relic_modal: Control
 var _event_modal: Control
 var _event_title: Label
 var _event_btns: Array[Button] = []
+var _vn_panel: Panel
+var _vn_art: TextureRect
+var _vn_art_title: Label
+var _vn_tag: Label
+var _vn_story: Label
+var _vn_btns: Array[Button] = []
+var _event_close_btn: Button
 var _event_mode := ""
 var _shop_offers: Array[Dictionary] = []
 var _relic_cards: Array[Button] = []
+var _reroll_btn: Button
+var _relic_picker_mode := "relic"
 
 
 func _ready() -> void:
@@ -669,6 +679,15 @@ func _build_relic_modal() -> void:
 		_relic_modal.add_child(btn)
 		_relic_cards.append(btn)
 
+	_reroll_btn = Button.new()
+	_reroll_btn.position = Vector2(525, 594)
+	_reroll_btn.size = Vector2(230, 44)
+	_reroll_btn.text = "重骰刷新"
+	_reroll_btn.add_theme_font_size_override("font_size", 16)
+	UiTheme.style_button(_reroll_btn, "cyan")
+	_reroll_btn.pressed.connect(_on_reroll_pressed)
+	_relic_modal.add_child(_reroll_btn)
+
 	_event_modal = Control.new()
 	_event_modal.size = Vector2(1280, 720)
 	_event_modal.visible = false
@@ -698,13 +717,75 @@ func _build_relic_modal() -> void:
 		_event_modal.add_child(ebtn)
 		_event_btns.append(ebtn)
 
-	var close_btn := Button.new()
-	close_btn.position = Vector2(540, 480)
-	close_btn.size = Vector2(200, 44)
-	close_btn.text = "离开前往下一关"
-	UiTheme.style_button(close_btn, "gold")
-	close_btn.pressed.connect(func() -> void: _close_event_modal())
-	_event_modal.add_child(close_btn)
+	_vn_panel = Panel.new()
+	_vn_panel.position = Vector2(140, 108)
+	_vn_panel.size = Vector2(1000, 504)
+	_vn_panel.visible = false
+	if _event_close_btn:
+		_event_close_btn.position = Vector2(540, 480)
+	_vn_panel.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.95, Color(0.36, 0.66, 0.76, 0.85), 14, 2, 10))
+	_event_modal.add_child(_vn_panel)
+
+	var art_frame := Panel.new()
+	art_frame.position = Vector2(18, 18)
+	art_frame.size = Vector2(440, 468)
+	art_frame.clip_contents = true
+	art_frame.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.98, Color(0.85, 0.70, 0.38, 0.72), 10, 1, 0))
+	_vn_panel.add_child(art_frame)
+
+	_vn_art = TextureRect.new()
+	_vn_art.position = Vector2.ZERO
+	_vn_art.size = Vector2(440, 468)
+	_vn_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vn_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art_frame.add_child(_vn_art)
+
+	var art_bar := ColorRect.new()
+	art_bar.position = Vector2(0, 426)
+	art_bar.size = Vector2(440, 42)
+	art_bar.color = Color(0.03, 0.06, 0.10, 0.72)
+	art_frame.add_child(art_bar)
+
+	_vn_art_title = Label.new()
+	_vn_art_title.position = Vector2(14, 432)
+	_vn_art_title.size = Vector2(412, 30)
+	_vn_art_title.add_theme_font_size_override("font_size", 18)
+	_vn_art_title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.56))
+	art_frame.add_child(_vn_art_title)
+
+	_vn_tag = Label.new()
+	_vn_tag.position = Vector2(482, 22)
+	_vn_tag.size = Vector2(490, 26)
+	_vn_tag.add_theme_font_size_override("font_size", 15)
+	_vn_tag.add_theme_color_override("font_color", Color(0.50, 0.88, 0.90))
+	_vn_panel.add_child(_vn_tag)
+
+	_vn_story = Label.new()
+	_vn_story.position = Vector2(482, 56)
+	_vn_story.size = Vector2(490, 150)
+	_vn_story.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_vn_story.add_theme_font_size_override("font_size", 16)
+	_vn_story.add_theme_color_override("font_color", Color(0.90, 0.94, 0.97))
+	_vn_panel.add_child(_vn_story)
+
+	for vi in 3:
+		var vbtn := Button.new()
+		vbtn.position = Vector2(482, 224 + vi * 86)
+		vbtn.size = Vector2(490, 74)
+		vbtn.add_theme_font_size_override("font_size", 15)
+		UiTheme.style_button(vbtn, "cyan")
+		var vidx := vi
+		vbtn.pressed.connect(func() -> void: _on_event_btn(vidx))
+		_vn_panel.add_child(vbtn)
+		_vn_btns.append(vbtn)
+
+	_event_close_btn = Button.new()
+	_event_close_btn.position = Vector2(540, 480)
+	_event_close_btn.size = Vector2(200, 44)
+	_event_close_btn.text = "离开前往下一关"
+	UiTheme.style_button(_event_close_btn, "gold")
+	_event_close_btn.pressed.connect(func() -> void: _close_event_modal())
+	_event_modal.add_child(_event_close_btn)
 
 
 func _refresh_hud(_a = null, _b = null) -> void:
@@ -1414,9 +1495,7 @@ func _process(delta: float) -> void:
 				_transition_cd = 0.45
 				_cur_door_faction = str(d.get("faction", ""))
 				if str(d["type"]) == "next_floor":
-					_floor_num += 1
-					_history = ["start"]
-					_enter_stage(1, "floor2_start", true)
+					_play_floor_transition(_floor_num + 1)
 				else:
 					_enter_stage(_depth + 1, d["type"], true)
 				return
@@ -1478,6 +1557,7 @@ func _open_starter_blessing() -> void:
 		return
 	_choosing_relic = true
 	_hero.input_locked = true
+	_relic_picker_mode = "starter"
 	_pending_choices = RelicDB.pick_starter_three(RunRNG.rng)
 	if _modal_title:
 		_modal_title.text = "起手核心祝福三选一（定下本局流派，点击或按 1 / 2 / 3）"
@@ -1493,6 +1573,7 @@ func _open_forge_picker() -> void:
 	_choosing_relic = true
 	_picking_aspect = true
 	_hero.input_locked = true
+	_relic_picker_mode = "forge"
 	_pending_choices = choices
 	if _modal_title:
 		_modal_title.text = "★ 武器灵锻三选一（机制质变改造，点击或按 1 / 2 / 3）"
@@ -1505,6 +1586,7 @@ func _open_relic_picker() -> void:
 	_picking_aspect = false
 	_hero.input_locked = true
 	var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
+	_relic_picker_mode = "relic"
 	_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos)
 	if _modal_title:
 		_modal_title.text = "森林遗物三选一（点击或按 1 / 2 / 3 选择）"
@@ -1513,6 +1595,9 @@ func _open_relic_picker() -> void:
 
 
 func _populate_relic_cards() -> void:
+	if _reroll_btn:
+		_reroll_btn.visible = (RunState.rerolls_left > 0)
+		_reroll_btn.text = "重骰刷新（剩余 %d 次）" % RunState.rerolls_left
 	for i in 3:
 		var btn := _relic_cards[i]
 		if i < _pending_choices.size():
@@ -1557,6 +1642,9 @@ func _open_rest_modal() -> void:
 	if not _event_modal:
 		return
 	_event_mode = "rest"
+	if _vn_panel:
+		_vn_panel.visible = false
+	_event_title.visible = true
 	_hero.input_locked = true
 	_event_title.text = "✦ 晨露营火 · 选择一项休整祝福"
 	_event_btns[0].visible = true
@@ -1575,6 +1663,9 @@ func _open_shop_modal() -> void:
 	if not _event_modal:
 		return
 	_event_mode = "shop"
+	if _vn_panel:
+		_vn_panel.visible = false
+	_event_title.visible = true
 	_hero.input_locked = true
 	_shop_offers.clear()
 	var candidates: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
@@ -1583,13 +1674,16 @@ func _open_shop_modal() -> void:
 		if not RunState.has_relic(cand):
 			rid = cand
 			break
+	var c12 := maxi(1, roundi(12.0 * RunState.shop_discount))
+	var c10 := maxi(1, roundi(10.0 * RunState.shop_discount))
+	var c6 := maxi(1, roundi(6.0 * RunState.shop_discount))
 	if rid != "":
 		var info := RelicDB.get_item(rid)
-		_shop_offers.append({"kind": "relic", "id": rid, "cost": 12, "bought": false, "text": "遗物：%s\n%s\n\n价格：12 孢子" % [info["name"], info["desc"]]})
+		_shop_offers.append({"kind": "relic", "id": rid, "cost": c12, "bought": false, "text": "遗物：%s\n%s\n\n价格：%d 孢子" % [info["name"], info["desc"], c12]})
 	else:
-		_shop_offers.append({"kind": "atk", "id": "", "cost": 10, "bought": false, "text": "精炼晶石\n普攻伤害 +2\n\n价格：10 孢子"})
-	_shop_offers.append({"kind": "shield", "id": "", "cost": 6, "bought": false, "text": "晨露补给\n+1 护盾 并补满药瓶\n\n价格：6 孢子"})
-	_shop_offers.append({"kind": "hp", "id": "", "cost": 10, "bought": false, "text": "森海生命果\n生命上限 +1 并回 2 血\n\n价格：10 孢子"})
+		_shop_offers.append({"kind": "atk", "id": "", "cost": c10, "bought": false, "text": "精炼晶石\n普攻伤害 +2\n\n价格：%d 孢子" % c10})
+	_shop_offers.append({"kind": "shield", "id": "", "cost": c6, "bought": false, "text": "晨露补给\n+1 护盾 并补满药瓶\n\n价格：%d 孢子" % c6})
+	_shop_offers.append({"kind": "hp", "id": "", "cost": c10, "bought": false, "text": "森海生命果\n生命上限 +1 并回 2 血\n\n价格：%d 孢子" % c10})
 	_refresh_shop_modal()
 	_event_modal.visible = true
 
@@ -1652,7 +1746,7 @@ func _on_event_btn(idx: int) -> void:
 			Sfx.play("heal", -8.0)
 		elif kind == "hp":
 			RunState.add_max_health(1)
-			RunState.heal(2)
+			RunState.heal(3 if RunState.rest_extra_heal else 2)
 			Sfx.play("heal", -8.0)
 		_refresh_shop_modal()
 		_refresh_hud()
@@ -1691,6 +1785,19 @@ func _on_event_btn(idx: int) -> void:
 				RunState.add_potion(1)
 				Sfx.play("heal", -8.0)
 				_show_toast("静心祈愿：回复生命并补满药瓶。")
+		elif _story_idx == 3:
+			if idx == 0:
+				RunState.grant_shield(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("定神凝气，获得 1 点护盾。")
+			elif idx == 1:
+				RunState.add_spores(28)
+				Sfx.play("spore", -6.0)
+				_show_toast("从壶底取出备急晶石，获得 28 孢子。")
+			else:
+				RunState.heal(2)
+				Sfx.play("heal", -8.0)
+				_show_toast("茶香散去疲惫，回复 2 点生命。")
 		else:
 			if idx == 0 and RunState.max_health > 2:
 				RunState.max_health = maxi(2, RunState.max_health - 1)
@@ -1718,29 +1825,52 @@ func _open_story_event_modal() -> void:
 		return
 	_event_mode = "event"
 	_hero.input_locked = true
-	_story_idx = RunRNG.rng.randi() % 3
-	_event_btns[0].visible = true
-	_event_btns[0].disabled = false
-	_event_btns[0].position = Vector2(310, 225)
-	_event_btns[1].visible = true
-	_event_btns[1].disabled = false
-	_event_btns[1].position = Vector2(710, 225)
-	_event_btns[2].visible = false
-	if _story_idx == 0:
-		_event_title.text = "✧ 奇遇 · 褪色的怀表残响（指针正逆向颤动……）"
-		_event_btns[0].text = "倾听指针的回音\n\n献祭 1 点当前生命\n获得 1 件随机遗物与 6 孢子"
-		_event_btns[0].disabled = RunState.health <= 1
-		_event_btns[1].text = "收起怀表继续前行\n\n获得 8 孢子与 1 点护盾"
+	for eb in _event_btns:
+		eb.visible = false
+	_event_title.visible = false
+	if _vn_panel:
+		_vn_panel.visible = true
+	if _event_close_btn:
+		_event_close_btn.position = Vector2(540, 626)
+	_story_idx = RunRNG.rng.randi() % 4
+	for vb in _vn_btns:
+		vb.visible = true
+		vb.disabled = false
+	if _story_idx == 3:
+		_vn_art.texture = _load_tex(EVENT_CABIN_TEAPOT_TEX)
+		_vn_art_title.text = "奇遇 · 苔痕下的旧茶壶"
+		_vn_tag.text = "「 记忆残响 · 灯下旧物 」"
+		_vn_story.text = "苔藓缝隙里半埋着一只缺口的旧陶壶，壶底还刻着笨拙的小猫记号。你忽然想起某个雨夜，先生把温热茶杯推到你手边，风灯在窗前轻轻晃着琥珀光。"
+		_vn_btns[0].text = "握紧先生教过的暖手诀，定定神\n[ 效果：+1 护盾 ]"
+		_vn_btns[1].text = "撬开壶底藏着的备急晶石\n[ 效果：+28 孢子 ]"
+		_vn_btns[2].text = "在灯影旁歇一口气再赶路\n[ 效果：回复 2 点生命 ]"
+	elif _story_idx == 0:
+		_vn_art.texture = _load_tex(EVENT_CABIN_TEAPOT_TEX)
+		_vn_art_title.text = "奇遇 · 褪色的怀表残响"
+		_vn_tag.text = "「 记忆残响 · 时间锚点 」"
+		_vn_story.text = "林间落叶下躺着半枚生锈的黄铜怀表，盖内刻着模糊的「Orin」字样。指针正逆向轻轻颤动，仿佛要把一段尘封的记忆拽回眼前。"
+		_vn_btns[0].text = "倾听指针深处的回音\n[ 代价：-1 当前生命 → 1 件随机遗物 + 6 孢子 ]"
+		_vn_btns[0].disabled = RunState.health <= 1
+		_vn_btns[1].text = "合上表盖继续前行\n[ 效果：+8 孢子，+1 护盾 ]"
+		_vn_btns[2].visible = false
 	elif _story_idx == 1:
-		_event_title.text = "✧ 奇遇 · 古树碑文（刻着“等她醒来时，别再忘了回家的路”）"
-		_event_btns[0].text = "以孢子擦拭碑文（8 孢子）\n\n生命上限 +1，普攻 +1，移速 +5%"
-		_event_btns[0].disabled = RunState.spores < 8
-		_event_btns[1].text = "默念碑文离去\n\n回复 2 点生命并补满晨露药瓶"
+		_vn_art.texture = _load_tex(BG_SANCTUM_HORIZON_TEX if _floor_num >= 3 else BG_HORIZON_TEX)
+		_vn_art_title.text = "奇遇 · 古树石龛碑文"
+		_vn_tag.text = "「 森海遗迹 · 往昔留言 」"
+		_vn_story.text = "残破石碑被藤蔓缠绕，上面刻着一行刚硬却温柔的字迹：「等她醒来时，别再忘了回家的路。」碑座旁还留着微弱的净化微光。"
+		_vn_btns[0].text = "以 8 枚孢子擦拭碑文\n[ 代价：-8 孢子 → 生命上限 +1，普攻 +1，移速 +5% ]"
+		_vn_btns[0].disabled = RunState.spores < 8
+		_vn_btns[1].text = "默念碑文后静心离去\n[ 效果：回复 2 生命并补满药瓶 ]"
+		_vn_btns[2].visible = false
 	else:
-		_event_title.text = "✧ 奇遇 · 深海微光裂隙（时间循环的余烬在缝隙中闪烁）"
-		_event_btns[0].text = "伸手触碰裂隙\n\n生命上限 -1（至少留 2）\n获得 1 件随机遗物与 12 孢子"
-		_event_btns[0].disabled = RunState.max_health <= 2
-		_event_btns[1].text = "封存裂隙微光\n\n获得 2 点护盾"
+		_vn_art.texture = _load_tex(BG_SWAMP_HORIZON_TEX)
+		_vn_art_title.text = "奇遇 · 深海微光裂隙"
+		_vn_tag.text = "「 森海异象 · 孢子涡流 」"
+		_vn_story.text = "空气撕开了一道幽蓝色的窄缝，里面飘散着从未见过的纯净灵光与旧日回声。触碰它或许会付出代价，却也可能换来远超寻常的力量。"
+		_vn_btns[0].text = "伸手探入微光裂隙\n[ 代价：生命上限 -1（至少留 2）→ 随机遗物 + 12 孢子 ]"
+		_vn_btns[0].disabled = RunState.max_health <= 2
+		_vn_btns[1].text = "以武器封存裂隙余光\n[ 效果：+2 护盾 ]"
+		_vn_btns[2].visible = false
 	_event_modal.visible = true
 
 
@@ -2235,3 +2365,108 @@ class AltarRingVisual extends Control:
 				p + Vector2(0, -3.5), p + Vector2(3.5, 0), p + Vector2(0, 3.5), p + Vector2(-3.5, 0)
 			]), Color(ring_color.r, ring_color.g, ring_color.b, 0.72))
 
+func _play_floor_transition(to_floor: int) -> void:
+	if _hero:
+		_hero.input_locked = true
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.03, 0.05, 0.10, 0.0)
+	layer.add_child(bg)
+
+	var ray_a := ColorRect.new()
+	ray_a.position = Vector2(220.0, -80.0)
+	ray_a.size = Vector2(180.0, 960.0)
+	ray_a.rotation = 0.24
+	ray_a.color = Color(1.0, 0.80, 0.36, 0.0) if to_floor >= 3 else Color(0.28, 0.88, 0.96, 0.0)
+	layer.add_child(ray_a)
+
+	var ray_b := ColorRect.new()
+	ray_b.position = Vector2(680.0, -100.0)
+	ray_b.size = Vector2(240.0, 980.0)
+	ray_b.rotation = 0.22
+	ray_b.color = Color(1.0, 0.86, 0.48, 0.0) if to_floor >= 3 else Color(0.45, 0.72, 1.0, 0.0)
+	layer.add_child(ray_b)
+
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	vbox.custom_minimum_size = Vector2(820.0, 140.0)
+	vbox.position = Vector2(-410.0, -70.0)
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 12)
+	layer.add_child(vbox)
+
+	var title := Label.new()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.text = "第 三 层 · 枯 荣 圣 殿" if to_floor >= 3 else "第 二 层 · 荧 光 幽 沼"
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 0.0) if to_floor >= 3 else Color(0.48, 0.95, 0.98, 0.0))
+	vbox.add_child(title)
+
+	var sub := Label.new()
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.text = "穿过窒息的荧光幽沼，古树核心的琥珀天光自坍塌穹顶倾泻而下" if to_floor >= 3 else "林冠合拢遮断天光，前方是菌光涌动的深邃幽沼"
+	sub.add_theme_font_size_override("font_size", 18)
+	sub.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84, 0.0) if to_floor >= 3 else Color(0.76, 0.90, 0.96, 0.0))
+	vbox.add_child(sub)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(bg, "color", Color(0.05, 0.07, 0.13, 0.96) if to_floor >= 3 else Color(0.02, 0.05, 0.10, 0.96), 0.55)
+	tw.tween_property(title, "theme_override_colors/font_color:a", 1.0, 0.65).set_delay(0.25)
+	tw.tween_property(sub, "theme_override_colors/font_color:a", 0.92, 0.65).set_delay(0.40)
+	if to_floor >= 3:
+		tw.tween_property(bg, "color", Color(0.16, 0.13, 0.08, 0.92), 0.95).set_delay(0.65)
+		tw.tween_property(ray_a, "color:a", 0.22, 0.85).set_delay(0.65)
+		tw.tween_property(ray_b, "color:a", 0.18, 0.85).set_delay(0.80)
+	else:
+		tw.tween_property(ray_a, "color:a", 0.16, 0.75).set_delay(0.55)
+		tw.tween_property(ray_b, "color:a", 0.12, 0.75).set_delay(0.65)
+
+	tw.chain().tween_callback(func() -> void:
+		_floor_num = to_floor
+		_history = ["start"]
+		if RunState.floor_refill_potion:
+			RunState.add_potions(1)
+		_enter_stage(1, "floor2_start", true)
+		if _hero:
+			_hero.input_locked = false
+	)
+	tw.chain().set_parallel(true)
+	tw.tween_property(bg, "color:a", 0.0, 0.65).set_delay(0.35)
+	tw.tween_property(ray_a, "color:a", 0.0, 0.55).set_delay(0.35)
+	tw.tween_property(ray_b, "color:a", 0.0, 0.55).set_delay(0.35)
+	tw.tween_property(title, "theme_override_colors/font_color:a", 0.0, 0.50).set_delay(0.30)
+	tw.tween_property(sub, "theme_override_colors/font_color:a", 0.0, 0.50).set_delay(0.30)
+	tw.chain().tween_callback(layer.queue_free)
+
+func debug_jump_to(target: String) -> void:
+	if target == "floor2":
+		_floor_num = 2
+		_history = ["start"]
+		_enter_stage(1, "floor2_start", true)
+	elif target == "floor3":
+		_floor_num = 3
+		_history = ["start"]
+		_enter_stage(1, "floor2_start", true)
+	elif target == "forge":
+		_enter_stage(maxi(2, _depth), "forge", true)
+	elif target == "boss":
+		_enter_stage(TOTAL_DEPTH, "boss", true)
+
+func _on_reroll_pressed() -> void:
+	if RunState.rerolls_left <= 0:
+		return
+	RunState.rerolls_left -= 1
+	Sfx.play("spore", -6.0)
+	if _relic_picker_mode == "starter":
+		_pending_choices = RelicDB.pick_starter_three(RunRNG.rng)
+	elif _relic_picker_mode == "forge":
+		_pending_choices = RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng)
+	else:
+		var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
+		_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos)
+	_populate_relic_cards()

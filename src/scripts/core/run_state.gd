@@ -34,6 +34,12 @@ var relics: Array[String] = []
 var weapon_aspects: Array[String] = []
 var faction_counts := {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
 var room_siphon_used := false
+var rerolls_left := 0
+var shop_discount := 1.0
+var revive_left := 0
+var potion_bonus_shield := false
+var rest_extra_heal := false
+var floor_refill_potion := false
 
 # 遗物与局外升级的加成
 var light_damage_bonus := 0
@@ -91,23 +97,47 @@ func reset_run() -> void:
 	enemies_killed = 0
 	run_elapsed = 0.0
 	room_siphon_used = false
+	rerolls_left = 0
+	shop_discount = 1.0
+	revive_left = 0
+	potion_bonus_shield = false
+	rest_extra_heal = false
+	floor_refill_potion = false
 	relics.clear()
 	weapon_aspects.clear()
 	faction_counts = {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
 
-	if SaveState.light_lv >= 1:
-		light_damage_bonus += 2
-	if SaveState.light_lv >= 2:
-		fire_rate_mult *= 1.15
-	if SaveState.step_lv >= 1:
-		move_speed_mult *= 1.10
-	if SaveState.step_lv >= 2:
-		dash_cooldown_mult *= 0.85
+	# 模仿《失落城堡1》横向三线交错：每行第2阶固定为数值格，其余均为机制/便利格
+	# 第1行「根 · 守望」：1开局盾+1 -> 2[数值]生命+1 -> 3休整多回1血 -> 4每局1次免死
 	if SaveState.root_lv >= 1:
+		shield += 1
+	if SaveState.root_lv >= 2:
 		max_health += 1
 		health = max_health
-	if SaveState.root_lv >= 2:
-		shield = 1
+	if SaveState.root_lv >= 3:
+		rest_extra_heal = true
+	if SaveState.root_lv >= 4:
+		revive_left = 1
+
+	# 第2行「炼 · 灵露」：1初始药水+1 -> 2[数值]伤害+2 -> 3饮药+1盾 -> 4跨层补1瓶药水
+	if SaveState.step_lv >= 1:
+		potions += 1
+	if SaveState.step_lv >= 2:
+		light_damage_bonus += 2
+	if SaveState.step_lv >= 3:
+		potion_bonus_shield = true
+	if SaveState.step_lv >= 4:
+		floor_refill_potion = true
+
+	# 第3行「契 · 寻幽」：1开局30孢子 -> 2[数值]移速+8% -> 3三选一重骰+1 -> 4商店85折
+	if SaveState.light_lv >= 1:
+		spores += 30
+	if SaveState.light_lv >= 2:
+		move_speed_mult *= 1.08
+	if SaveState.light_lv >= 3:
+		rerolls_left = 1
+	if SaveState.light_lv >= 4:
+		shop_discount = 0.85
 
 	health_changed.emit(health, max_health)
 	spores_changed.emit(spores)
@@ -161,6 +191,14 @@ func take_damage(amount: int) -> bool:
 		shield_changed.emit(shield)
 		return true
 	health = maxi(0, health - amount)
+	if health == 0 and revive_left > 0:
+		revive_left -= 1
+		health = maxi(2, max_health / 2)
+		shield = maxi(shield, 1)
+		iframe_left = 2.2
+		health_changed.emit(health, max_health)
+		shield_changed.emit(shield)
+		return true
 	iframe_left = 1.0
 	health_changed.emit(health, max_health)
 	if health == 0:
@@ -211,6 +249,9 @@ func use_potion() -> bool:
 	potions -= 1
 	potions_changed.emit(potions)
 	heal(2)
+	if potion_bonus_shield:
+		shield += 1
+		shield_changed.emit(shield)
 	return true
 
 

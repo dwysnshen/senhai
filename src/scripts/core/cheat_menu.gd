@@ -16,11 +16,11 @@ func _ready() -> void:
 func _build_ui() -> void:
 	_panel = Control.new()
 	_panel.position = Vector2(440, 180)
-	_panel.size = Vector2(400, 260)
+	_panel.size = Vector2(400, 326)
 	add_child(_panel)
 
 	var bg := ColorRect.new()
-	bg.size = Vector2(400, 260)
+	bg.size = Vector2(400, 326)
 	bg.color = Color(0.043, 0.106, 0.169, 0.94)
 	_panel.add_child(bg)
 
@@ -36,11 +36,32 @@ func _build_ui() -> void:
 	_spore_lbl = _make_row(174, "孢子", _on_spore_plus, _on_spore_reset)
 
 	var tip := Label.new()
-	tip.position = Vector2(18, 226)
+	tip.position = Vector2(18, 294)
 	tip.text = "提示：移速/攻击加成跨房保留，点重置立即还原"
 	tip.add_theme_color_override("font_color", Color(0.561, 0.702, 0.788))
 	tip.add_theme_font_size_override("font_size", 13)
 	_panel.add_child(tip)
+
+	var jump_specs := [
+		{"label": "跳第2层", "target": "floor2"},
+		{"label": "跳第3层", "target": "floor3"},
+		{"label": "灵锻屋", "target": "forge"},
+		{"label": "本层Boss", "target": "boss"},
+	]
+	for ji in jump_specs.size():
+		var js: Dictionary = jump_specs[ji]
+		var jbtn := Button.new()
+		jbtn.position = Vector2(18.0 + float(ji) * 92.0, 236.0)
+		jbtn.size = Vector2(86.0, 38.0)
+		jbtn.text = str(js["label"])
+		var tgt := str(js["target"])
+		jbtn.pressed.connect(func() -> void:
+			var sc := get_tree().current_scene
+			if sc and sc.has_method("debug_jump_to"):
+				sc.call("debug_jump_to", tgt)
+				_panel.visible = false
+		)
+		_panel.add_child(jbtn)
 
 
 func _make_row(y: float, kind: String, on_add: Callable, on_reset: Callable) -> Label:

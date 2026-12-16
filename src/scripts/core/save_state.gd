@@ -3,7 +3,7 @@ extends Node
 
 signal save_changed
 
-const UPGRADE_COSTS := [10, 16]
+const UPGRADE_COSTS := [10, 16, 35, 65]
 
 var spores_bank := 0
 var light_lv := 0
@@ -15,6 +15,7 @@ var bgm_vol := 0.75
 var sfx_vol := 0.80
 var unlocked_relics: Array[String] = []
 var unlocked_enemies: Array[String] = []
+var seen_comics: Array[String] = []
 
 
 static func save_dir() -> String:
@@ -45,9 +46,9 @@ func load_save() -> void:
 		return
 	var d: Dictionary = parsed
 	spores_bank = int(d.get("spores_bank", 0))
-	light_lv = clampi(int(d.get("light_lv", 0)), 0, 2)
-	step_lv = clampi(int(d.get("step_lv", 0)), 0, 2)
-	root_lv = clampi(int(d.get("root_lv", 0)), 0, 2)
+	light_lv = clampi(int(d.get("light_lv", 0)), 0, 4)
+	step_lv = clampi(int(d.get("step_lv", 0)), 0, 4)
+	root_lv = clampi(int(d.get("root_lv", 0)), 0, 4)
 	runs_played = int(d.get("runs_played", 0))
 	clears = int(d.get("clears", 0))
 	bgm_vol = clampf(float(d.get("bgm_vol", 0.75)), 0.0, 1.0)
@@ -58,6 +59,9 @@ func load_save() -> void:
 	unlocked_enemies.clear()
 	for e in d.get("unlocked_enemies", []):
 		unlocked_enemies.append(str(e))
+	seen_comics.clear()
+	for c in d.get("seen_comics", []):
+		seen_comics.append(str(c))
 	save_changed.emit()
 
 
@@ -74,6 +78,7 @@ func write_save() -> void:
 		"sfx_vol": sfx_vol,
 		"unlocked_relics": unlocked_relics,
 		"unlocked_enemies": unlocked_enemies,
+		"seen_comics": seen_comics,
 	}
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file:
@@ -156,5 +161,12 @@ func unlock_enemy(kind: String) -> void:
 	if kind.is_empty() or unlocked_enemies.has(kind):
 		return
 	unlocked_enemies.append(kind)
+	write_save()
+	save_changed.emit()
+
+func mark_comic_seen(cid: String) -> void:
+	if cid.is_empty() or seen_comics.has(cid):
+		return
+	seen_comics.append(cid)
 	write_save()
 	save_changed.emit()

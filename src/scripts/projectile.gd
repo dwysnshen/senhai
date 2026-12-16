@@ -17,6 +17,8 @@ var applies_void := false
 var void_stacks_on_hit := 1
 var is_skill := false
 var is_crescent := false
+var is_arrow := false
+var is_star_arrow := false
 var bullet_color := Color(0.498, 0.890, 0.878)
 var bullet_radius := 5.6
 var bounds := Rect2()
@@ -99,6 +101,30 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, r, ang - 0.95, ang + 0.95, 16, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.34), bullet_radius * 1.35, true)
 		draw_arc(Vector2.ZERO, r * 1.02, ang - 0.82, ang + 0.82, 16, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.90), bullet_radius * 0.68, true)
 		draw_arc(Vector2.ZERO, r * 1.04, ang - 0.66, ang + 0.66, 14, Color(0.96, 1.0, 1.0, 0.98), bullet_radius * 0.30, true)
+		return
+	if is_arrow:
+		var ang := direction.angle()
+		var fwd := Vector2.RIGHT.rotated(ang)
+		var side := Vector2(-fwd.y, fwd.x)
+		var len_front := (bullet_radius * 2.8) if is_star_arrow else (bullet_radius * 2.2)
+		var len_back := (bullet_radius * 3.4) if is_star_arrow else (bullet_radius * 2.5)
+		var head_w := (bullet_radius * 1.15) if is_star_arrow else (bullet_radius * 0.85)
+		var tail_pos := -fwd * len_back
+		var tip_pos := fwd * len_front
+		# 尾迹光晕
+		draw_line(tail_pos - fwd * 12.0, tip_pos, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.24), head_w * 1.7, true)
+		# 箭杆
+		draw_line(tail_pos, fwd * (len_front * 0.55), Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.92), 3.4 if is_star_arrow else 2.4, true)
+		draw_line(tail_pos, fwd * (len_front * 0.55), Color(0.95, 1.0, 1.0, 0.95), 1.4, true)
+		# 箭尾羽翼
+		draw_line(tail_pos + fwd * 4.0, tail_pos - fwd * 5.0 + side * (head_w * 0.95), Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.90), 2.2, true)
+		draw_line(tail_pos + fwd * 4.0, tail_pos - fwd * 5.0 - side * (head_w * 0.95), Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.90), 2.2, true)
+		# 锐利箭头
+		var base_c := fwd * (len_front * 0.35)
+		var pts := PackedVector2Array([tip_pos, base_c + side * head_w, fwd * (len_front * 0.55), base_c - side * head_w])
+		draw_colored_polygon(pts, Color(0.95, 1.0, 1.0, 0.98) if is_star_arrow else Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.96))
+		if is_star_arrow:
+			draw_arc(Vector2.ZERO, bullet_radius * 1.35, ang - 1.1, ang + 1.1, 12, Color(0.75, 1.0, 0.96, 0.55), 2.0, true)
 		return
 	draw_circle(Vector2.ZERO, bullet_radius * 1.95, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.20))
 	draw_circle(Vector2.ZERO, bullet_radius, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.85))

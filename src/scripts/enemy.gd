@@ -111,6 +111,11 @@ var _boss_phase := 1
 var _base_tint := ENTITY_TINT
 var _facing_dir := Vector2.LEFT
 var _shield_flash := 0.0
+var _combo_step := 0
+var _stream_left := 0
+var _stream_cd := 0.0
+var _stream_ang := 0.0
+var _stealth_alpha := 1.0
 
 var _void_stacks := 0
 var _slow_left := 0.0
@@ -251,7 +256,7 @@ func _process(delta: float) -> void:
 
 	var moved_dist := position.distance_to(prev_pos)
 	_update_procedural_anim(delta, moved_dist)
-	if _telegraph_left > 0.0 or _void_stacks > 0 or _vuln_left > 0.0 or (not is_boss and hp < max_hp) or (enemy_type == "mushroom" and _ai_timer < 0.35) or enemy_type == "shield_beetle" or enemy_type == "totem":
+	if _telegraph_left > 0.0 or _void_stacks > 0 or _vuln_left > 0.0 or (not is_boss and hp < max_hp) or (enemy_type in ["mushroom", "spore_mage"] and _ai_timer < 0.35) or (enemy_type in ["shield_beetle", "sanctum_sentinel", "totem", "sanctum_turret", "sanctum_acolyte", "swamp_wisp"]) or is_boss:
 		queue_redraw()
 
 
@@ -344,6 +349,10 @@ func _update_procedural_anim(delta: float, moved_dist: float) -> void:
 			_last_land_half = gh
 			_spawn_step_dust()
 
+	if enemy_type in ["swamp_wisp", "boss_abyss", "sanctum_acolyte", "sanctum_sentinel", "boss_sanctum"]:
+		var hover := sin(_time * 3.4) * 0.45 + 0.45
+		air = maxf(air, hover)
+	_sprite.modulate.a = _stealth_alpha
 	_sprite.scale = Vector2(_base_scale.x * sx, _base_scale.y * sy)
 	_sprite.position = Vector2(ox, -air * 16.0)
 	_sprite.rotation = lerpf(_sprite.rotation, rot, minf(1.0, delta * 18.0))
@@ -373,10 +382,12 @@ func _draw() -> void:
 
 	# 冲锋红线预警
 	if _telegraph_left > 0.0:
-		var line_len := 360.0 if is_boss else 230.0
+		var is_sniper := (enemy_type == "sanctum_turret")
+		var line_len := 680.0 if is_sniper else (380.0 if is_boss else 230.0)
 		var end_pt := _telegraph_dir * line_len
-		draw_line(Vector2(0.0, -24.0), end_pt + Vector2(0.0, -24.0), Color(0.96, 0.26, 0.34, 0.78), 10.0 if is_boss else 6.0)
-		draw_circle(end_pt + Vector2(0.0, -24.0), 10.0, Color(0.98, 0.35, 0.40, 0.85))
+		var lcol := Color(1.0, 0.84, 0.30, 0.88) if is_sniper else Color(0.96, 0.26, 0.34, 0.78)
+		draw_line(Vector2(0.0, -24.0), end_pt + Vector2(0.0, -24.0), lcol, 3.5 if is_sniper else (10.0 if is_boss else 6.0))
+		draw_circle(end_pt + Vector2(0.0, -24.0), 8.0 if is_sniper else 10.0, lcol)
 		if is_boss:
 			draw_arc(Vector2.ZERO, 66.0 + sin(_anim_phase * 3.0) * 6.0, 0.0, TAU, 36, Color(0.98, 0.30, 0.36, 0.72), 4.0)
 	if is_boss and _boss_phase >= 2:
@@ -389,7 +400,7 @@ func _draw() -> void:
 			var py := -_height - 14.0
 			draw_circle(Vector2(px, py), 4.8, Color(0.78, 0.42, 0.98, 0.95))
 
-	if enemy_type == "shield_beetle":
+	if enemy_type == "shield_beetle" or enemy_type == "sanctum_sentinel":
 		var fa := _facing_dir.angle()
 		var scol := Color(0.98, 0.92, 0.55, 0.95) if _shield_flash > 0.0 else Color(0.55, 0.88, 0.96, 0.86)
 		draw_arc(Vector2(0.0, -_height * 0.42), _hit_radius + 10.0, fa - 0.85, fa + 0.85, 16, scol, 6.5 if _shield_flash > 0.0 else 4.5)
@@ -403,7 +414,9 @@ func _draw() -> void:
 			var ang := _anim_phase * 0.7 + float(r_i) * TAU / 3.0
 			var rpos := Vector2(cos(ang) * 34.0, -_height * 0.52 + sin(ang) * 14.0)
 			draw_circle(rpos, 4.2, Color(0.72, 0.50, 1.0, 0.90))
-	if enemy_type == "abyss_stalker":
+	if enemy_type == "sanctum_acolyte":
+		draw_arc(Vector2(0.0, -_height * 0.50), _hit_radius * 1.25, 0.0, TAU, 24, Color(1.0, 0.84, 0.34, 0.55), 2.4)
+	if enemy_type == "abyss_stalker" or enemy_type == "sanctum_stalker":
 		draw_arc(Vector2(0.0, -6.0), _hit_radius * 0.95, 0.0, TAU, 20, Color(0.46, 0.88, 1.0, 0.55), 2.0)
 	if enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
 		draw_arc(Vector2.ZERO, 62.0 + sin(_anim_phase * 2.2) * 5.0, 0.0, TAU, 36, Color(0.36, 0.90, 1.0, 0.50), 3.2)
@@ -431,10 +444,15 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 	_facing_dir = dir
 	_sprite.flip_h = dir.x > 0.0 if enemy_type == "sprout" else dir.x < 0.0
 
+	_stealth_alpha = 1.0
 	match enemy_type:
-		"sprout", "sanctum_rootling":
+		"sprout":
 			var hop_c := fmod(_anim_phase, PI) / PI
 			var surge := 0.35 if hop_c < 0.24 else (1.48 if hop_c < 0.80 else 0.45)
+			position += dir * cur_speed * surge * delta
+		"sanctum_rootling":
+			var hop_c := fmod(_anim_phase * 1.35, PI) / PI
+			var surge := 0.45 if hop_c < 0.20 else (1.72 if hop_c < 0.82 else 0.50)
 			position += dir * cur_speed * surge * delta
 		"beetle":
 			if _dash_left > 0.0:
@@ -454,15 +472,52 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_telegraph_left = 0.45
 					_ai_timer = 2.0
 					Sfx.play("enemy_warn", -12.0)
-		"shield_beetle", "sanctum_sentinel":
+		"shield_beetle":
 			position += dir * cur_speed * delta
-		"totem", "sanctum_turret":
+		"sanctum_sentinel":
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_fire_fan(Vector2.RIGHT, 8, TAU / 8.0, 175.0)
+					queue_redraw()
+				return
+			position += dir * cur_speed * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0 and dist < 165.0:
+				_spawn_hazard(global_position, 128.0, 0.90, Color(0.98, 0.78, 0.28), 0)
+				_telegraph_dir = dir
+				_telegraph_left = 0.90
+				_ai_timer = 3.2
+		"totem":
 			_ai_timer -= delta
 			if _ai_timer <= 0.0:
 				_ai_timer = 4.2
+				_fire_fan(Vector2.RIGHT, 6, TAU / 6.0, 150.0)
 				if get_tree().get_nodes_in_group("enemy").size() < 9:
 					var off := Vector2(randf_range(-70.0, 70.0), randf_range(-40.0, 40.0))
-					summon_requested.emit("sprout", global_position + off)
+					summon_requested.emit("swamp_wisp", global_position + off)
+		"sanctum_turret":
+			if _stream_left > 0:
+				_stream_cd -= delta
+				if _stream_cd <= 0.0:
+					_stream_left -= 1
+					_stream_cd = 0.12
+					_fire_fan(Vector2.RIGHT.rotated(_stream_ang), 1, 0.0, 440.0)
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_stream_left = 3
+					_stream_cd = 0.0
+					_stream_ang = _telegraph_dir.angle()
+					Sfx.play("enemy_warn", -9.0)
+					queue_redraw()
+				return
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_telegraph_dir = dir
+				_telegraph_left = 0.75
+				_ai_timer = 2.85
 		"mushroom":
 			if dist > 260.0:
 				position += dir * cur_speed * delta
@@ -472,6 +527,85 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 			if _ai_timer <= 0.0:
 				_fire_fan(dir, 3, 0.28, 200.0)
 				_ai_timer = 2.1
+		"spore_mage":
+			if dist > 300.0:
+				position += dir * cur_speed * delta
+			elif dist < 190.0:
+				position -= dir * cur_speed * 0.7 * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_spawn_hazard(hero.global_position, 74.0, 0.85, Color(0.28, 0.94, 0.78), 4)
+				_fire_fan(dir, 3, 0.30, 210.0)
+				_ai_timer = 2.35
+		"swamp_wisp":
+			var orbit := dir.rotated(PI * 0.45)
+			var move_d := (dir * 0.55 + orbit * 0.85).normalized() if dist > 210.0 else (-dir * 0.4 + orbit * 0.9).normalized()
+			position += move_d * cur_speed * 1.18 * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_fire_fan(dir.rotated(0.20), 4, TAU / 4.0, 215.0)
+				var blink_off := orbit * (110.0 if randf() < 0.5 else -110.0)
+				position += blink_off
+				_spawn_step_dust()
+				_ai_timer = 1.95
+		"sanctum_acolyte":
+			if dist > 320.0:
+				position += dir * cur_speed * delta
+			elif dist < 210.0:
+				position -= dir * cur_speed * 0.8 * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				_heal_lowest_ally()
+				_fire_fan(dir.rotated(0.35), 4, TAU / 4.0, 210.0)
+				_ai_timer = 3.2
+		"abyss_stalker":
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				if _dash_left <= 0.0 and _combo_step == 1:
+					_combo_step = 2
+					_dash_vel = dir * 355.0
+					_dash_left = 0.24
+				return
+			if _telegraph_left > 0.0:
+				_stealth_alpha = 0.38
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_combo_step = 1
+					_dash_vel = _telegraph_dir * 340.0
+					_dash_left = 0.30
+					queue_redraw()
+				return
+			position += dir * cur_speed * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0 and dist < 350.0:
+				_telegraph_dir = dir
+				_telegraph_left = 0.42
+				Sfx.play("enemy_warn", -12.0)
+				_ai_timer = 1.85
+		"sanctum_stalker":
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				if _dash_left <= 0.0:
+					_spawn_hazard(global_position, 62.0, 0.75, Color(0.96, 0.74, 0.24), 4)
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_spawn_hazard(global_position, 56.0, 0.75, Color(0.96, 0.74, 0.24), 0)
+					_dash_vel = dir * 370.0
+					_dash_left = 0.34
+					queue_redraw()
+				return
+			var flank := (dir + dir.rotated(PI * 0.5) * 0.65).normalized()
+			position += flank * cur_speed * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0 and dist < 360.0:
+				_telegraph_dir = dir
+				_telegraph_left = 0.36
+				Sfx.play("enemy_warn", -12.0)
+				_ai_timer = 1.80
 		"guard":
 			if _dash_left > 0.0:
 				_dash_left = maxf(0.0, _dash_left - delta)
@@ -484,7 +618,6 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_dash_left = 0.45
 					queue_redraw()
 				return
-
 			var move_mult := 1.28 if _boss_phase >= 2 else 1.0
 			position += dir * cur_speed * move_mult * delta
 			_ai_timer -= delta
@@ -501,69 +634,110 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 					_fire_fan(dir.rotated(0.25), 10 if _boss_phase >= 2 else 8, TAU / (10.0 if _boss_phase >= 2 else 8.0), 195.0)
 					_ai_timer = 1.5 if _boss_phase >= 2 else 1.75
 				_boss_pattern += 1
-		"spore_mage", "sanctum_acolyte", "swamp_wisp":
-			if dist > 280.0:
-				position += dir * cur_speed * delta
-			elif dist < 170.0:
-				position -= dir * cur_speed * 0.75 * delta
-			_ai_timer -= delta
-			if _ai_timer <= 0.0:
-				_fire_fan(dir, 5, 0.25, 225.0)
-				_ai_timer = 1.85
-		"abyss_stalker", "sanctum_stalker":
-			if _dash_left > 0.0:
-				_dash_left = maxf(0.0, _dash_left - delta)
-				position += _dash_vel * delta
-				return
-			if _telegraph_left > 0.0:
-				_telegraph_left = maxf(0.0, _telegraph_left - delta)
-				if _telegraph_left <= 0.0:
-					_dash_vel = _telegraph_dir * 330.0
-					_dash_left = 0.36
-					queue_redraw()
-				return
-			position += dir * cur_speed * delta
-			_ai_timer -= delta
-			if _ai_timer <= 0.0 and dist < 340.0:
-				_telegraph_dir = dir
-				_telegraph_left = 0.38
-				Sfx.play("enemy_warn", -12.0)
-				_ai_timer = 1.55
 		"boss_abyss":
+			if _stream_left > 0:
+				_stream_cd -= delta
+				if _stream_cd <= 0.0:
+					_stream_left -= 1
+					_stream_cd = 0.18
+					_stream_ang += 0.34
+					var arms := 4 if _boss_phase >= 2 else 2
+					_fire_fan(Vector2.RIGHT.rotated(_stream_ang), arms, TAU / float(arms), 225.0)
+				return
 			if _dash_left > 0.0:
 				_dash_left = maxf(0.0, _dash_left - delta)
 				position += _dash_vel * delta
 				return
 			if _telegraph_left > 0.0:
+				_stealth_alpha = 0.42
 				_telegraph_left = maxf(0.0, _telegraph_left - delta)
 				if _telegraph_left <= 0.0:
-					_dash_vel = _telegraph_dir * (480.0 if _boss_phase >= 2 else 390.0)
-					_dash_left = 0.45
+					_dash_vel = _telegraph_dir * (480.0 if _boss_phase >= 2 else 400.0)
+					_dash_left = 0.40
 					queue_redraw()
 				return
-			var move_mult := 1.32 if _boss_phase >= 2 else 1.0
+			var move_mult := 1.25 if _boss_phase >= 2 else 1.0
 			position += dir * cur_speed * move_mult * delta
 			_ai_timer -= delta
 			if _ai_timer <= 0.0:
 				var pat := _boss_pattern % 4
 				if pat == 0:
-					_fire_fan(dir, 11 if _boss_phase >= 2 else 8, 0.17, 250.0)
-					_ai_timer = 1.35 if _boss_phase >= 2 else 1.65
+					_stream_left = 6 if _boss_phase >= 2 else 5
+					_stream_cd = 0.0
+					_stream_ang = dir.angle()
+					_ai_timer = 1.55 if _boss_phase >= 2 else 1.85
+				elif pat == 1:
+					for hi in 3:
+						var hoff := Vector2(randf_range(-110.0, 110.0), randf_range(-80.0, 80.0)) if hi > 0 else Vector2.ZERO
+						_spawn_hazard(hero.global_position + hoff, 76.0, 0.85 + float(hi) * 0.18, Color(0.28, 0.94, 0.82), 4)
+					_ai_timer = 1.75 if _boss_phase >= 2 else 2.05
+				elif pat == 2:
+					_telegraph_dir = dir
+					_telegraph_left = 0.46
+					_ai_timer = 1.45 if _boss_phase >= 2 else 1.75
+				else:
+					if _boss_phase >= 2 and get_tree().get_nodes_in_group("enemy").size() < 6:
+						summon_requested.emit("totem", global_position + Vector2(-110.0, 40.0))
+					else:
+						_fire_fan(dir, 10, 0.20, 235.0)
+					_ai_timer = 1.65
+				_boss_pattern += 1
+		"boss_sanctum":
+			if _stream_left > 0:
+				_stream_cd -= delta
+				if _stream_cd <= 0.0:
+					_stream_left -= 1
+					_stream_cd = 0.16
+					_stream_ang += 0.22
+					var beams := 8 if _boss_phase >= 2 else 4
+					_fire_fan(Vector2.RIGHT.rotated(_stream_ang), beams, TAU / float(beams), 285.0)
+				return
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				if _dash_left <= 0.0:
+					_fire_fan(Vector2.RIGHT, 12 if _boss_phase >= 2 else 8, TAU / (12.0 if _boss_phase >= 2 else 8.0), 185.0)
+					if _combo_step == 1:
+						_combo_step = 2
+						_dash_vel = dir * 450.0
+						_dash_left = 0.34
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_combo_step = 1
+					_dash_vel = _telegraph_dir * 450.0
+					_dash_left = 0.36
+					queue_redraw()
+				return
+			var move_mult := 1.25 if _boss_phase >= 2 else 1.0
+			position += dir * cur_speed * move_mult * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				var pat := _boss_pattern % 4
+				if pat == 0:
+					var p_cnt := 8 if _boss_phase >= 2 else 5
+					for pi in p_cnt:
+						var poff := Vector2(randf_range(-190.0, 190.0), randf_range(-130.0, 130.0)) if pi > 0 else Vector2.ZERO
+						_spawn_hazard(hero.global_position + poff, 82.0, 0.90 + float(pi) * 0.10, Color(1.0, 0.82, 0.30), 4)
+					_ai_timer = 1.75 if _boss_phase >= 2 else 2.05
 				elif pat == 1:
 					_telegraph_dir = dir
 					_telegraph_left = 0.50
-					_ai_timer = 1.50 if _boss_phase >= 2 else 1.75
+					_ai_timer = 1.65 if _boss_phase >= 2 else 1.95
 				elif pat == 2:
-					_fire_fan(dir.rotated(0.22), 16 if _boss_phase >= 2 else 12, TAU / (16.0 if _boss_phase >= 2 else 12.0), 210.0)
-					_ai_timer = 1.45 if _boss_phase >= 2 else 1.70
+					_stream_left = 6 if _boss_phase >= 2 else 5
+					_stream_cd = 0.0
+					_stream_ang = dir.angle()
+					_ai_timer = 1.60 if _boss_phase >= 2 else 1.90
 				else:
-					if _boss_phase >= 2 and get_tree().get_nodes_in_group("enemy").size() < 7:
-						summon_requested.emit("abyss_stalker", global_position + Vector2(-90.0, 50.0))
+					if _boss_phase >= 2 and get_tree().get_nodes_in_group("enemy").size() < 6:
+						summon_requested.emit("sanctum_turret", global_position + Vector2(-140.0, -70.0))
+						summon_requested.emit("sanctum_acolyte", global_position + Vector2(-140.0, 70.0))
 					else:
-						_fire_fan(dir, 6, 0.24, 235.0)
-					_ai_timer = 1.55
+						_fire_fan(dir, 10, 0.22, 240.0)
+					_ai_timer = 1.75
 				_boss_pattern += 1
-
 
 func _fire_fan(dir: Vector2, count: int, spread: float, spd: float) -> void:
 	var base_ang := dir.angle()
@@ -669,10 +843,11 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 	var dmg := amount
 	var is_heavy := (amount >= 16 or knock_mult >= 1.4)
 	var hero_node := get_tree().get_first_node_in_group("hero") as Node2D
-	if enemy_type == "shield_beetle" and hero_node and knock_mult < 2.8:
+	if (enemy_type == "shield_beetle" or enemy_type == "sanctum_sentinel") and hero_node and knock_mult < 2.8:
 		var to_hero := (hero_node.global_position - global_position).normalized()
 		if to_hero.dot(_facing_dir) > 0.25:
-			dmg = maxi(1, roundi(float(dmg) * 0.5))
+			var mult := 0.35 if enemy_type == "sanctum_sentinel" else 0.50
+			dmg = maxi(1, roundi(float(dmg) * mult))
 			_shield_flash = 0.22
 			Sfx.play("parry", -7.0)
 	if _vuln_left > 0.0:
@@ -700,14 +875,18 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 			Sfx.play("enemy_warn", -3.0)
 			boss_phase_changed.emit(2)
 			_fire_fan(Vector2.RIGHT, 12, TAU / 12.0, 185.0)
-			summon_requested.emit("sprout", global_position + Vector2(-120.0, -80.0))
-			summon_requested.emit("sprout", global_position + Vector2(-120.0, 80.0))
+			var s_a := "swamp_wisp" if enemy_type == "boss_abyss" else ("sanctum_rootling" if enemy_type == "boss_sanctum" else "sprout")
+			var s_b := "swamp_wisp" if enemy_type == "boss_abyss" else ("sanctum_acolyte" if enemy_type == "boss_sanctum" else "sprout")
+			summon_requested.emit(s_a, global_position + Vector2(-120.0, -80.0))
+			summon_requested.emit(s_b, global_position + Vector2(-120.0, 80.0))
 	if hp <= 0:
 		_die()
 
 
 func _die() -> void:
 	Sfx.play("enemy_die", -8.0)
+	if enemy_type == "sanctum_rootling":
+		_fire_fan(Vector2(1.0, 1.0).normalized(), 4, TAU / 4.0, 175.0)
 	var burst := Node2D.new()
 	burst.set_script(BURST_SCRIPT)
 	burst.global_position = global_position + Vector2(0.0, -_height * 0.35)
@@ -789,3 +968,81 @@ class EnemyDustFX extends Node2D:
 	func _draw() -> void:
 		var t := _age / _dur
 		draw_circle(Vector2.ZERO, _r * (0.65 + t * 0.65), Color(0.74, 0.82, 0.72, (1.0 - t) * 0.42))
+
+func _spawn_hazard(pos: Vector2, rad: float, delay: float, col: Color, burst_count: int) -> void:
+	var hz := HazardZone.new()
+	hz.global_position = pos
+	hz.setup(rad, delay, col, burst_count, move_bounds)
+	hz.z_index = 1
+	get_tree().current_scene.add_child.call_deferred(hz)
+
+
+func _heal_lowest_ally() -> void:
+	var best: Node2D = null
+	var best_ratio := 1.0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		var en := e as Node2D
+		if en and en != self and is_instance_valid(en) and en.get("hp") != null and en.get("max_hp") != null:
+			var cur_hp := int(en.get("hp"))
+			var mx_hp := maxi(1, int(en.get("max_hp")))
+			var r := float(cur_hp) / float(mx_hp)
+			if cur_hp > 0 and r < best_ratio:
+				best_ratio = r
+				best = en
+	if best:
+		var heal_amt := maxi(10, roundi(float(int(best.get("max_hp"))) * 0.18))
+		var new_hp := mini(int(best.get("max_hp")), int(best.get("hp")) + heal_amt)
+		best.set("hp", new_hp)
+		var fx := Node2D.new()
+		fx.set_script(BURST_SCRIPT)
+		fx.global_position = best.global_position + Vector2(0.0, -32.0)
+		fx.base_color = Color(1.0, 0.86, 0.34)
+		get_tree().current_scene.add_child.call_deferred(fx)
+
+
+class HazardZone extends Node2D:
+	var _rad := 74.0
+	var _delay := 0.85
+	var _elapsed := 0.0
+	var _col := Color(0.28, 0.94, 0.78)
+	var _burst_count := 0
+	var _bounds := Rect2(80.0, 200.0, 2600.0, 600.0)
+
+	func setup(rad: float, delay: float, col: Color, burst_count: int, bounds: Rect2) -> void:
+		_rad = rad
+		_delay = maxf(0.2, delay)
+		_col = col
+		_burst_count = burst_count
+		_bounds = bounds
+
+	func _process(delta: float) -> void:
+		_elapsed += delta
+		queue_redraw()
+		if _elapsed >= _delay:
+			var hero := get_tree().get_first_node_in_group("hero") as Node2D
+			if hero and is_instance_valid(hero) and hero.global_position.distance_to(global_position) <= _rad:
+				if hero.has_method("take_hit"):
+					hero.take_hit(1)
+			var fx := Node2D.new()
+			fx.set_script(BURST_SCRIPT)
+			fx.global_position = global_position
+			fx.base_color = _col
+			get_tree().current_scene.add_child.call_deferred(fx)
+			if _burst_count > 0:
+				for i in _burst_count:
+					var ang := float(i) * TAU / float(_burst_count) + 0.35
+					var b := Node2D.new()
+					b.set_script(BULLET_SCRIPT)
+					b.direction = Vector2.RIGHT.rotated(ang)
+					b.speed = 195.0
+					b.bounds = _bounds
+					b.global_position = global_position
+					b.z_index = 2
+					get_tree().current_scene.add_child.call_deferred(b)
+			Sfx.play("hit", -8.0)
+			queue_free()
+
+	func _draw() -> void:
+		var p := clampf(_elapsed / _delay, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, _rad * p, Color(_col.r, _col.g, _col.b, 0.22 + 0.25 * p))
+		draw_arc(Vector2.ZERO, _rad, 0.0, TAU, 28, Color(_col.r, _col.g, _col.b, 0.85), 2.5)
