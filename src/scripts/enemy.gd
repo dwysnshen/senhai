@@ -17,19 +17,19 @@ const PROJ_SCENE := preload("res://scenes/projectile.tscn")
 
 const CONFIGS := {
 	"sprout": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_sprout_34.png",
+		"tex": "res://assets/smoke/layer1_forest/monsters/enemy_forest_sprout.png",
 		"hp": 44, "spores": 2, "height": 84.0, "speed": 94.0, "radius": 26.0, "boss": false,
 	},
 	"beetle": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_beetle_34.png",
+		"tex": "res://assets/smoke/layer1_forest/monsters/enemy_forest_beetle.png",
 		"hp": 62, "spores": 3, "height": 96.0, "speed": 76.0, "radius": 30.0, "boss": false,
 	},
 	"mushroom": {
-		"tex": "res://assets/smoke/gemini_rgba/enemy_mushroom_34.png",
+		"tex": "res://assets/smoke/layer1_forest/monsters/enemy_forest_mushroom.png",
 		"hp": 96, "spores": 4, "height": 100.0, "speed": 42.0, "radius": 32.0, "boss": false,
 	},
 	"guard": {
-		"tex": "res://assets/smoke/gemini_rgba/boss_guard_34.png",
+		"tex": "res://assets/smoke/layer1_forest/monsters/boss_forest_guard.png",
 		"hp": 920, "spores": 35, "height": 168.0, "speed": 62.0, "radius": 52.0, "boss": true,
 	},
 	"shield_beetle": {
@@ -58,27 +58,31 @@ const CONFIGS := {
 	},
 	"sanctum_sentinel": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_sentinel.png",
-		"hp": 115, "spores": 5, "height": 122.0, "speed": 64.0, "radius": 36.0, "boss": false,
+		"hp": 180, "spores": 7, "height": 122.0, "speed": 64.0, "radius": 36.0, "boss": false,
 	},
 	"sanctum_acolyte": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_acolyte.png",
-		"hp": 84, "spores": 6, "height": 112.0, "speed": 50.0, "radius": 32.0, "boss": false,
+		"hp": 155, "spores": 7, "height": 112.0, "speed": 50.0, "radius": 32.0, "boss": false,
 	},
 	"sanctum_stalker": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_stalker.png",
-		"hp": 76, "spores": 5, "height": 102.0, "speed": 108.0, "radius": 30.0, "boss": false,
+		"hp": 145, "spores": 6, "height": 102.0, "speed": 108.0, "radius": 30.0, "boss": false,
 	},
 	"sanctum_turret": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_turret.png",
-		"hp": 105, "spores": 5, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
+		"hp": 140, "spores": 6, "height": 116.0, "speed": 0.0, "radius": 34.0, "boss": false,
 	},
 	"sanctum_rootling": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/enemy_sanctum_rootling.png",
-		"hp": 54, "spores": 3, "height": 86.0, "speed": 98.0, "radius": 26.0, "boss": false,
+		"hp": 125, "spores": 5, "height": 86.0, "speed": 98.0, "radius": 26.0, "boss": false,
 	},
 	"boss_sanctum": {
 		"tex": "res://assets/smoke/layer3_sanctum/monsters/boss_sanctum_colossus.png",
 		"hp": 2650, "spores": 85, "height": 198.0, "speed": 74.0, "radius": 58.0, "boss": true,
+	},
+	"dark_core": {
+		"tex": "res://assets/smoke/layer3_sanctum/monsters/boss_dark_core.png",
+		"hp": 3400, "spores": 140, "height": 186.0, "speed": 88.0, "radius": 56.0, "boss": true,
 	},
 }
 
@@ -130,13 +134,14 @@ var _col: CollisionShape2D
 func setup(kind: String) -> void:
 	enemy_type = kind if CONFIGS.has(kind) else "sprout"
 	var cfg: Dictionary = CONFIGS[enemy_type]
-	max_hp = cfg["hp"]
+	is_boss = cfg["boss"]
+	var hp_mult := RunState.oath_enemy_hp_mult * (RunState.oath_boss_extra_mult if is_boss else 1.0)
+	max_hp = maxi(1, int(round(float(cfg["hp"]) * hp_mult)))
 	hp = max_hp
 	spore_drop = cfg["spores"]
 	_height = float(cfg["height"]) * 0.85
-	_speed = cfg["speed"]
+	_speed = float(cfg["speed"]) * RunState.oath_enemy_speed_mult
 	_hit_radius = float(cfg["radius"]) * 0.88
-	is_boss = cfg["boss"]
 
 
 func _ready() -> void:
@@ -168,6 +173,8 @@ func _ready() -> void:
 		_base_tint = Color(0.62, 0.92, 1.0, 1.0)
 	elif enemy_type == "abyss_stalker":
 		_base_tint = Color(0.58, 0.72, 1.0, 1.0)
+	elif enemy_type == "dark_core":
+		_base_tint = Color(0.96, 0.86, 1.0, 1.0)
 	elif enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
 		_base_tint = Color(0.55, 0.88, 1.0, 1.0)
 	else:
@@ -181,16 +188,18 @@ func _ready() -> void:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as Texture2D
+		if res:
+			return res
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img:
 			return ImageTexture.create_from_image(img)
-	if ResourceLoader.exists(res_path):
-		var res := load(res_path) as Texture2D
-		if res:
-			return res
-	return null
+	var fb := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	fb.fill(Color(0.35, 0.85, 0.78, 0.9))
+	return ImageTexture.create_from_image(fb)
 
 
 func _make_shadow_texture() -> Texture2D:
@@ -349,7 +358,7 @@ func _update_procedural_anim(delta: float, moved_dist: float) -> void:
 			_last_land_half = gh
 			_spawn_step_dust()
 
-	if enemy_type in ["swamp_wisp", "boss_abyss", "sanctum_acolyte", "sanctum_sentinel", "boss_sanctum"]:
+	if enemy_type in ["swamp_wisp", "boss_abyss", "sanctum_acolyte", "sanctum_sentinel", "boss_sanctum", "dark_core"]:
 		var hover := sin(_time * 3.4) * 0.45 + 0.45
 		air = maxf(air, hover)
 	_sprite.modulate.a = _stealth_alpha
@@ -418,7 +427,10 @@ func _draw() -> void:
 		draw_arc(Vector2(0.0, -_height * 0.50), _hit_radius * 1.25, 0.0, TAU, 24, Color(1.0, 0.84, 0.34, 0.55), 2.4)
 	if enemy_type == "abyss_stalker" or enemy_type == "sanctum_stalker":
 		draw_arc(Vector2(0.0, -6.0), _hit_radius * 0.95, 0.0, TAU, 20, Color(0.46, 0.88, 1.0, 0.55), 2.0)
-	if enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
+	if enemy_type == "dark_core":
+		draw_arc(Vector2.ZERO, 68.0 + sin(_anim_phase * 3.1) * 7.0, 0.0, TAU, 36, Color(0.76, 0.24, 0.96, 0.62), 3.8)
+		draw_arc(Vector2.ZERO, 84.0 + cos(_anim_phase * 2.3) * 6.0, 0.0, TAU, 36, Color(0.96, 0.72, 0.28, 0.36), 2.0)
+	elif enemy_type == "boss_abyss" or enemy_type == "boss_sanctum":
 		draw_arc(Vector2.ZERO, 62.0 + sin(_anim_phase * 2.2) * 5.0, 0.0, TAU, 36, Color(0.36, 0.90, 1.0, 0.50), 3.2)
 
 	if _vuln_left > 0.0:
@@ -738,6 +750,64 @@ func _run_ai(delta: float, hero: Node2D) -> void:
 						_fire_fan(dir, 10, 0.22, 240.0)
 					_ai_timer = 1.75
 				_boss_pattern += 1
+		"dark_core":
+			# 二阶段旋转双螺旋弹幕（暗渊螺旋）
+			if _stream_left > 0:
+				_stream_cd -= delta
+				if _stream_cd <= 0.0:
+					_stream_left -= 1
+					_stream_cd = 0.14 if _boss_phase >= 2 else 0.16
+					_stream_ang += 0.24
+					var beams := 8 if _boss_phase >= 2 else 6
+					_fire_fan(Vector2.RIGHT.rotated(_stream_ang), beams, TAU / float(beams), 295.0 if _boss_phase >= 2 else 260.0)
+				return
+			# 逆时瞬闪后爆裂环形新星
+			if _dash_left > 0.0:
+				_dash_left = maxf(0.0, _dash_left - delta)
+				position += _dash_vel * delta
+				if _dash_left <= 0.0:
+					var nova := 16 if _boss_phase >= 2 else 12
+					_fire_fan(Vector2.RIGHT, nova, TAU / float(nova), 235.0 if _boss_phase >= 2 else 205.0)
+				return
+			if _telegraph_left > 0.0:
+				_telegraph_left = maxf(0.0, _telegraph_left - delta)
+				if _telegraph_left <= 0.0:
+					_dash_vel = _telegraph_dir * (560.0 if _boss_phase >= 2 else 490.0)
+					_dash_left = 0.28
+					queue_redraw()
+				return
+			var dm := 1.28 if _boss_phase >= 2 else 1.0
+			position += dir * cur_speed * dm * delta
+			_ai_timer -= delta
+			if _ai_timer <= 0.0:
+				var pat := _boss_pattern % 4
+				if pat == 0:
+					# 蚀心裂隙：级联紫黑轰炸区
+					var hcnt := 9 if _boss_phase >= 2 else 6
+					for hi in hcnt:
+						var hoff := Vector2(randf_range(-220.0, 220.0), randf_range(-150.0, 150.0)) if hi > 0 else Vector2.ZERO
+						_spawn_hazard(hero.global_position + hoff, 86.0, 0.82 + float(hi) * 0.09, Color(0.76, 0.24, 0.96), 4)
+					_ai_timer = 1.65 if _boss_phase >= 2 else 1.95
+				elif pat == 1:
+					# 逆时瞬闪
+					_telegraph_dir = dir
+					_telegraph_left = 0.44
+					_ai_timer = 1.55 if _boss_phase >= 2 else 1.85
+				elif pat == 2:
+					# 暗渊螺旋
+					_stream_left = 10 if _boss_phase >= 2 else 8
+					_stream_cd = 0.0
+					_stream_ang = dir.angle()
+					_ai_timer = 1.55 if _boss_phase >= 2 else 1.85
+				else:
+					# 噬光唤影 / 高速暗影扇幕
+					if _boss_phase >= 2 and get_tree().get_nodes_in_group("enemy").size() < 6:
+						summon_requested.emit("sanctum_stalker", global_position + Vector2(-150.0, -76.0))
+						summon_requested.emit("sanctum_acolyte", global_position + Vector2(-150.0, 76.0))
+					else:
+						_fire_fan(dir, 11 if _boss_phase >= 2 else 9, 0.19, 265.0)
+					_ai_timer = 1.65
+				_boss_pattern += 1
 
 func _fire_fan(dir: Vector2, count: int, spread: float, spd: float) -> void:
 	var base_ang := dir.angle()
@@ -781,6 +851,10 @@ func add_void_stack(count := 1) -> void:
 		fx.global_position = global_position + Vector2(0.0, -_height * 0.35)
 		fx.base_color = Color(0.76, 0.42, 0.98)
 		get_tree().current_scene.add_child(fx)
+		var vfx := VoidBurstFX.new()
+		vfx.global_position = global_position + Vector2(0.0, -_height * 0.35)
+		vfx.target_rad = aoe_rad
+		get_tree().current_scene.add_child(vfx)
 		Sfx.play("hit", -9.0)
 
 		if RunState.has_resonance("void", 4):
@@ -874,9 +948,10 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 			_flash_left = 0.28
 			Sfx.play("enemy_warn", -3.0)
 			boss_phase_changed.emit(2)
-			_fire_fan(Vector2.RIGHT, 12, TAU / 12.0, 185.0)
-			var s_a := "swamp_wisp" if enemy_type == "boss_abyss" else ("sanctum_rootling" if enemy_type == "boss_sanctum" else "sprout")
-			var s_b := "swamp_wisp" if enemy_type == "boss_abyss" else ("sanctum_acolyte" if enemy_type == "boss_sanctum" else "sprout")
+			var p2_cnt := 16 if enemy_type == "dark_core" else 12
+			_fire_fan(Vector2.RIGHT, p2_cnt, TAU / float(p2_cnt), 205.0 if enemy_type == "dark_core" else 185.0)
+			var s_a := "sanctum_rootling" if enemy_type in ["boss_sanctum", "dark_core"] else ("swamp_wisp" if enemy_type == "boss_abyss" else "sprout")
+			var s_b := "sanctum_stalker" if enemy_type == "dark_core" else ("sanctum_acolyte" if enemy_type == "boss_sanctum" else ("swamp_wisp" if enemy_type == "boss_abyss" else "sprout"))
 			summon_requested.emit(s_a, global_position + Vector2(-120.0, -80.0))
 			summon_requested.emit(s_b, global_position + Vector2(-120.0, 80.0))
 	if hp <= 0:
@@ -1046,3 +1121,32 @@ class HazardZone extends Node2D:
 		var p := clampf(_elapsed / _delay, 0.0, 1.0)
 		draw_circle(Vector2.ZERO, _rad * p, Color(_col.r, _col.g, _col.b, 0.22 + 0.25 * p))
 		draw_arc(Vector2.ZERO, _rad, 0.0, TAU, 28, Color(_col.r, _col.g, _col.b, 0.85), 2.5)
+
+
+class VoidBurstFX extends Node2D:
+	var target_rad := 95.0
+	var _age := 0.0
+	var _dur := 0.38
+	static var _tex: Texture2D = null
+
+	func _ready() -> void:
+		z_index = 8
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		if _tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_void_burst.png"):
+			_tex = load("res://assets/smoke/vfx/vfx_void_burst.png") as Texture2D
+		var t := clampf(_age / _dur, 0.0, 1.0)
+		var ease_out := 1.0 - pow(1.0 - t, 2.2)
+		var sz := target_rad * (0.85 + 1.45 * ease_out)
+		var a := pow(1.0 - t, 1.2)
+		if _tex:
+			draw_set_transform(Vector2.ZERO, t * 0.8, Vector2.ONE)
+			draw_texture_rect(_tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(1.0, 1.0, 1.0, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

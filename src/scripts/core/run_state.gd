@@ -21,6 +21,7 @@ const BASE_MOVE_SPEED := 220.0
 const BASE_DASH_COOLDOWN := 0.8
 
 var selected_weapon := "forest_blade"
+var blade_stance := "default"
 var max_health := BASE_MAX_HEALTH
 var health := BASE_MAX_HEALTH
 var spores := 0
@@ -54,6 +55,13 @@ var pickup_radius_mult := 1.0
 var spore_gain_mult := 1.0
 var _spore_emit_pending := false
 var crit_chance := 0.0
+var merchant_intel_active := false
+# 森海回响石龛 · 当局誓约状态
+var oath_level := 0
+var oath_enemy_hp_mult := 1.0
+var oath_enemy_speed_mult := 1.0
+var oath_boss_extra_mult := 1.0
+var oath_no_potion := false
 
 # 测试作弊倍率（不随开局重置，需点重置还原）
 var cheat_speed_mult := 1.0
@@ -92,10 +100,17 @@ func reset_run() -> void:
 	spore_gain_mult = 1.0
 	_spore_emit_pending = false
 	crit_chance = 0.0
+	merchant_intel_active = false
+	oath_level = 0
+	oath_enemy_hp_mult = 1.0
+	oath_enemy_speed_mult = 1.0
+	oath_boss_extra_mult = 1.0
+	oath_no_potion = false
 	potions = 0
 	combat_rooms_cleared = 0
 	enemies_killed = 0
 	run_elapsed = 0.0
+	blade_stance = SaveState.blade_stance
 	room_siphon_used = false
 	rerolls_left = 0
 	shop_discount = 1.0
@@ -284,6 +299,40 @@ func add_relic(relic_id: String) -> Array[String]:
 			grant_shield(2)
 		"void_siphon":
 			skill_cooldown_mult *= 0.75
+		"sun_ember":
+			light_damage_bonus += 4
+			crit_chance += 0.12
+		"amber_lens":
+			fire_rate_mult *= 1.16
+			damage_mult *= 1.10
+		"spring_feather":
+			move_speed_mult *= 1.12
+			dash_cooldown_mult *= 0.85
+			pickup_radius_mult *= 1.35
+		"tide_hourglass":
+			skill_cooldown_mult *= 0.78
+			fire_rate_mult *= 1.10
+		"moss_buckle":
+			add_max_health(1)
+			grant_shield(2)
+		"thorn_crown":
+			add_max_health(2)
+			damage_mult *= 1.15
+		"night_lantern":
+			crit_chance += 0.15
+			spore_gain_mult += 0.30
+		"shadow_quill":
+			light_damage_bonus += 3
+			skill_cooldown_mult *= 0.82
+			move_speed_mult *= 1.08
+		"duo_gold_thorn":
+			damage_mult *= 1.22
+			crit_chance += 0.15
+		"duo_aqua_void":
+			dash_cooldown_mult *= 0.75
+			skill_cooldown_mult *= 0.80
+			move_speed_mult *= 1.12
+			dash_iframe_bonus += 0.10
 
 	if not info.get("is_duo", false):
 		var fac: String = info.get("faction", "")
@@ -315,6 +364,11 @@ func on_combat_room_cleared() -> void:
 	combat_rooms_cleared += 1
 	if relics.has("bark") and combat_rooms_cleared % 3 == 0:
 		heal(1)
+	if relics.has("moss_buckle") and combat_rooms_cleared % 2 == 0:
+		grant_shield(1)
+	if relics.has("duo_gold_thorn") and combat_rooms_cleared % 2 == 0:
+		heal(1)
+		grant_shield(1)
 	if has_resonance("thorn", 2) and health >= max_health:
 		add_spores(3)
 
@@ -329,3 +383,56 @@ func add_aspect(aspect_id: String) -> bool:
 	weapon_aspects.append(aspect_id)
 	build_changed.emit()
 	return true
+
+
+func apply_merchant_loadout() -> void:
+	if not SaveState.has_merchant_loadout():
+		return
+	var r_id := SaveState.merchant_relic
+	if not r_id.is_empty() and RelicDB.RELICS.has(r_id):
+		add_relic(r_id)
+	for sid in SaveState.merchant_supplies:
+		match sid:
+			"potion":
+				potions += 1
+			"spores":
+				spores += 40
+			"reroll":
+				rerolls_left += 2
+			"shield":
+				shield += 2
+	if SaveState.merchant_intel:
+		merchant_intel_active = true
+	SaveState.consume_merchant_loadout()
+	health_changed.emit(health, max_health)
+	spores_changed.emit(spores)
+	shield_changed.emit(shield)
+	potions_changed.emit(potions)
+	build_changed.emit()
+
+
+func apply_shrine_oaths() -> void:
+	oath_level = SaveState.total_oath_level()
+	if oath_level <= 0:
+		return
+	var hp_lv := SaveState.get_oath_lv("oath_hp")
+	if hp_lv == 1:
+		oath_enemy_hp_mult = 1.20
+	elif hp_lv >= 2:
+		oath_enemy_hp_mult = 1.40
+	var spd_lv := SaveState.get_oath_lv("oath_spd")
+	if spd_lv == 1:
+		oath_enemy_speed_mult = 1.15
+	elif spd_lv >= 2:
+		oath_enemy_speed_mult = 1.30
+	if SaveState.get_oath_lv("oath_boss") >= 1:
+		oath_boss_extra_mult = 1.25
+	if SaveState.get_oath_lv("oath_no_potion") >= 1:
+		oath_no_potion = true
+		potions = 0
+		floor_refill_potion = false
+	if SaveState.get_oath_lv("oath_price") >= 1:
+		shop_discount *= 1.30
+	spore_gain_mult *= SaveState.oath_spore_mult()
+	potions_changed.emit(potions)
+	build_changed.emit()

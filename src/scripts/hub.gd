@@ -24,9 +24,11 @@ const NPC_SLOTS := [
 		"pos": Vector2(1382.0, 317.0),
 		"req_runs": 1,
 		"req_clears": 0,
+		"portrait": "res://assets/smoke/portraits/npc_camp_traveler.png",
+		"sprite_height": 112.0,
 		"locked_title": "空置的营火木墩",
 		"locked_tip": "首次出征归来后，或许会有迷途旅人在此歇脚。",
-		"title": "旅人的旧行囊（已驻足）",
+		"title": "营火旅人 · 陆川",
 		"dialogue": "「营火还温热着……看来已经有人比你先一步踏入过森海了。等『平行旅伴』功能实装，这里就能召集最多 3 位同伴同行。」",
 	},
 	{
@@ -34,20 +36,24 @@ const NPC_SLOTS := [
 		"pos": Vector2(1720.0, 449.0),
 		"req_runs": 2,
 		"req_clears": 0,
+		"portrait": "res://assets/smoke/portraits/npc_spore_merchant.png",
+		"sprite_height": 96.0,
 		"locked_title": "木制空货架",
 		"locked_tip": "出征 2 次后，行脚孢子商人或许会注意到这处营地。",
-		"title": "孢子商人的货摊（筹备中）",
-		"dialogue": "「货架已经擦拭干净，挂上了淡青色引路灯——行商正在深林小径赶来，未来可在此提前定制开局遗物。」",
+		"title": "孢子商人的货摊",
+		"dialogue": "「亮晶晶的孢子……要换点出门用的小家伙吗？出发前随时都能原价退回哦！」",
 	},
 	{
 		"id": "shrine",
 		"pos": Vector2(1710.0, 778.0),
 		"req_runs": 0,
 		"req_clears": 1,
+		"portrait": "res://assets/smoke/portraits/npc_echo_shrine.png",
+		"sprite_height": 134.0,
 		"locked_title": "沉睡的苔藓石龛",
 		"locked_tip": "击败第 1 层守卫并通关后，石龛将回应你的记忆。",
 		"title": "森海回响石龛（已唤醒）",
-		"dialogue": "「石龛中回荡着风与树叶的低语——你已证明自己能穿过迷雾。未来可在此切换更深层的挑战誓约。」",
+		"dialogue": "「石龛中回荡着风与树叶的低语——选择你要背负的誓约，以换取更丰厚的孢子回响。」",
 	},
 ]
 
@@ -67,9 +73,16 @@ var _modal_open := false
 var _hud_bank_lbl: Label
 var _hud_stats_lbl: Label
 var _hud_weapon_lbl: Label
+var _stance_btn: Button
 var _hud_weapon_icon: TextureRect
 var _codex_btn: Button
 var _comic_btn: Button
+var _comic_act1_btn: Button
+var _comic_act2_btn: Button
+var _comic_act3_btn: Button
+var _comic_act4_btn: Button
+var _comic_act5_btn: Button
+var _comic_cur_act := "act1"
 var _comic_modal: Control
 var _comic_title: Label
 var _comic_speaker: Label
@@ -114,6 +127,36 @@ var _talent_links := {}
 var _npc_modal: Control
 var _npc_title_lbl: Label
 var _npc_body_lbl: Label
+var _npc_portrait_rect: TextureRect
+var _npc_next_btn: Button
+var _npc_cur_slot: Dictionary = {}
+var _traveler_line_idx := 0
+
+const TRAVELER_LINES := [
+	{"req_runs": 1, "req_clears": 0, "title": "营火旅人 · 陆川（初遇）", "text": "「营火还温热着……看来已经有人比你先一步踏入过森海了。等『平行旅伴』功能实装，这里就能召集最多 3 位同伴同行。」"},
+	{"req_runs": 2, "req_clears": 0, "title": "营火旅人 · 陆川（林间异变）", "text": "「我曾在迷雾浅滩见过一道焦黑的法阵——出手的人很急，几乎不顾自己的退路。你说，那位先生是不是有什么不得不独自面对的事？」"},
+	{"req_runs": 3, "req_clears": 0, "title": "营火旅人 · 陆川（时间缝隙）", "text": "「森海里的雾气会吞掉时间。我在外头走了一个冬天，回到这堆营火旁，茶杯里的水却连凉都还没透。」"},
+	{"req_runs": 0, "req_clears": 1, "title": "营火旅人 · 陆川（回响之证）", "text": "「连深处的守卫都挡不住你了……对了，东边的苔藓石龛已经醒了。要是嫌林海太安静，可以去试试背负几条『挑战誓约』。」"},
+	{"req_runs": 0, "req_clears": 2, "title": "营火旅人 · 陆川（旧日余烬）", "text": "「你胸口那枚吊坠，每次望向圣殿方向时都会发烫吧？有些真相藏得太深，连森海本身都不敢轻易说出口。」"},
+]
+
+# 孢子商人弹窗
+var _merchant_modal: Control
+var _merchant_bank_lbl: Label
+var _merchant_discount_lbl: Label
+var _merchant_summary_lbl: Label
+var _merchant_relic_box: VBoxContainer
+var _merchant_supply_box: VBoxContainer
+var _merchant_intel_btn: Button
+var _merchant_intel_state: Label
+var _merchant_reroll_btn: Button
+
+# 森海回响石龛 · 挑战誓约弹窗
+var _shrine_modal: Control
+var _shrine_heat_lbl: Label
+var _shrine_mult_lbl: Label
+var _shrine_best_lbl: Label
+var _shrine_oath_box: VBoxContainer
 
 # 图鉴弹窗
 var _codex_modal: Control
@@ -201,20 +244,28 @@ class GroundWeaponVisual extends Node2D:
 
 class NpcSlotVisual extends Node2D:
 	var unlocked := false
+	var ready_badge := false
+	var sprite: Sprite2D
 	var t := 0.0
 
 	func _process(delta: float) -> void:
 		t += delta
+		if sprite:
+			sprite.visible = unlocked
+			if unlocked:
+				sprite.position.y = -sprite.texture.get_height() * sprite.scale.y * 0.48 + sin(t * 2.1) * 1.8 if sprite.texture else -44.0
 		queue_redraw()
 
 	func _draw() -> void:
 		var pulse := 0.78 + 0.22 * sin(t * 2.2)
 		if unlocked:
-			draw_circle(Vector2(0, -14), 22.0, Color(0.95, 0.74, 0.38, 0.16 * pulse))
-			draw_arc(Vector2(0, 0), 28.0, 0.0, TAU, 28, Color(0.961, 0.753, 0.396, 0.55 * pulse), 1.8, true)
-			# 旅人/石龛点亮徽记
-			var dia := PackedVector2Array([Vector2(0, -24), Vector2(7, -14), Vector2(0, -4), Vector2(-7, -14)])
-			draw_colored_polygon(dia, Color(0.961, 0.753, 0.396, 0.88))
+			draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0, 0.34))
+			draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.04, 0.07, 0.46))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_arc(Vector2(0, 0), 34.0, 0.0, TAU, 28, Color(0.961, 0.753, 0.396, 0.32 * pulse), 1.5, true)
+			if ready_badge:
+				draw_circle(Vector2(28, -86), 8.0, Color(0.42, 0.94, 0.82, 0.92 * pulse))
+				draw_arc(Vector2(28, -86), 11.0, 0.0, TAU, 16, Color(0.96, 0.82, 0.44, 0.75 * pulse), 1.4, true)
 		else:
 			draw_arc(Vector2(0, 0), 24.0, 0.0, TAU, 24, Color(0.498, 0.890, 0.878, 0.20 * pulse), 1.2, true)
 
@@ -247,12 +298,21 @@ func _ready() -> void:
 	_build_hud()
 	_build_lamp_modal()
 	_build_npc_modal()
+	_build_merchant_modal()
+	_build_shrine_modal()
 	_build_codex_modal()
 	_build_comic_modal()
 	_setup_bgm("bgm_hub_test.ogg")
 	SaveState.save_changed.connect(_refresh_all)
 	_refresh_all()
-	if not SaveState.seen_comics.has("act1_prologue"):
+	if SaveState.pending_comic_act != "":
+		var target_act := SaveState.pending_comic_act
+		SaveState.pending_comic_act = ""
+		get_tree().create_timer(0.25).timeout.connect(func() -> void:
+			if not _modal_open:
+				_play_motion_comic(target_act)
+		)
+	elif not SaveState.seen_comics.has("act1_prologue"):
 		get_tree().create_timer(0.35).timeout.connect(func() -> void:
 			if not _modal_open:
 				_play_motion_comic("act1")
@@ -309,6 +369,17 @@ func _build_world_interactables() -> void:
 		var nv := NpcSlotVisual.new()
 		nv.position = slot["pos"] as Vector2
 		nv.z_index = 2
+		var ntex := _load_tex(str(slot.get("portrait", "")))
+		if ntex:
+			var nsp := Sprite2D.new()
+			nsp.texture = ntex
+			var target_h := float(slot.get("sprite_height", 104.0))
+			var nsc := target_h / maxf(float(ntex.get_height()), 1.0)
+			nsp.scale = Vector2(nsc, nsc)
+			nsp.position = Vector2(0.0, -target_h * 0.48)
+			nsp.visible = false
+			nv.add_child(nsp)
+			nv.sprite = nsp
 		add_child(nv)
 		_npc_visuals[sid] = nv
 
@@ -371,6 +442,18 @@ func _build_hud() -> void:
 	_hud_weapon_lbl.add_theme_font_size_override("font_size", 14)
 	hud_layer.add_child(_hud_weapon_lbl)
 
+	_stance_btn = Button.new()
+	_stance_btn.position = Vector2(486, 20)
+	_stance_btn.size = Vector2(158, 34)
+	_stance_btn.add_theme_font_size_override("font_size", 13)
+	UiTheme.style_button(_stance_btn, "cyan")
+	_stance_btn.focus_mode = Control.FOCUS_NONE
+	_stance_btn.pressed.connect(func() -> void:
+		SaveState.cycle_blade_stance()
+		_refresh_all()
+	)
+	hud_layer.add_child(_stance_btn)
+
 	# 右上：追忆漫画 + 图鉴 + 设置快捷入口
 	_comic_btn = Button.new()
 	_comic_btn.position = Vector2(816, 16)
@@ -379,7 +462,22 @@ func _build_hud() -> void:
 	_comic_btn.add_theme_font_size_override("font_size", 13)
 	UiTheme.style_button(_comic_btn, "amber")
 	_comic_btn.focus_mode = Control.FOCUS_NONE
-	_comic_btn.pressed.connect(func() -> void: _play_motion_comic("act1"))
+	_comic_btn.pressed.connect(func() -> void:
+		var unlocked_act5 := SaveState.clears >= 2 or SaveState.unlocked_enemies.has("dark_core")
+		var unlocked_act4 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_sanctum")
+		var unlocked_act3 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_abyss")
+		var unlocked_act2 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("guard")
+		if unlocked_act5 and (not SaveState.seen_comics.has("act5_true_end") or SaveState.seen_comics.has("act4_return")):
+			_play_motion_comic("act5")
+		elif unlocked_act4 and (not SaveState.seen_comics.has("act4_return") or SaveState.seen_comics.has("act3_theft")):
+			_play_motion_comic("act4")
+		elif unlocked_act3 and (not SaveState.seen_comics.has("act3_theft") or SaveState.seen_comics.has("act2_footprint")):
+			_play_motion_comic("act3")
+		elif unlocked_act2 and (not SaveState.seen_comics.has("act2_footprint") or SaveState.seen_comics.has("act1_prologue")):
+			_play_motion_comic("act2")
+		else:
+			_play_motion_comic("act1")
+	)
 	hud_layer.add_child(_comic_btn)
 
 	_codex_btn = Button.new()
@@ -648,8 +746,8 @@ func _build_npc_modal() -> void:
 	_npc_modal.add_child(dim)
 
 	var panel := Panel.new()
-	panel.position = Vector2(320, 440)
-	panel.size = Vector2(640, 210)
+	panel.position = Vector2(240, 420)
+	panel.size = Vector2(800, 236)
 	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.95, Color(0.498, 0.890, 0.878, 0.72), 12, 2))
 	_npc_modal.add_child(panel)
 	var npc_orn := UiTheme.OrnamentFrame.new()
@@ -658,26 +756,44 @@ func _build_npc_modal() -> void:
 	npc_orn.corner_len = 12.0
 	panel.add_child(npc_orn)
 
+	_npc_portrait_rect = TextureRect.new()
+	_npc_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_npc_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_npc_portrait_rect.position = Vector2(258, 434)
+	_npc_portrait_rect.size = Vector2(176, 206)
+	_npc_modal.add_child(_npc_portrait_rect)
+
 	_npc_title_lbl = Label.new()
-	_npc_title_lbl.position = Vector2(348, 458)
-	_npc_title_lbl.size = Vector2(460, 28)
+	_npc_title_lbl.position = Vector2(452, 444)
+	_npc_title_lbl.size = Vector2(480, 28)
 	_npc_title_lbl.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
-	_npc_title_lbl.add_theme_font_size_override("font_size", 18)
+	_npc_title_lbl.add_theme_font_size_override("font_size", 19)
 	_npc_modal.add_child(_npc_title_lbl)
 
 	_npc_body_lbl = Label.new()
-	_npc_body_lbl.position = Vector2(348, 498)
-	_npc_body_lbl.size = Vector2(584, 92)
+	_npc_body_lbl.position = Vector2(452, 484)
+	_npc_body_lbl.size = Vector2(560, 106)
 	_npc_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_npc_body_lbl.add_theme_color_override("font_color", Color(0.90, 0.95, 0.98))
 	_npc_body_lbl.add_theme_font_size_override("font_size", 15)
 	_npc_modal.add_child(_npc_body_lbl)
 
+	_npc_next_btn = Button.new()
+	_npc_next_btn.position = Vector2(780, 598)
+	_npc_next_btn.size = Vector2(118, 36)
+	_npc_next_btn.text = "换个话题"
+	UiTheme.style_button(_npc_next_btn, "ghost")
+	_npc_next_btn.focus_mode = Control.FOCUS_NONE
+	_npc_next_btn.visible = false
+	_npc_next_btn.pressed.connect(_next_traveler_line)
+	_npc_modal.add_child(_npc_next_btn)
+
 	var close_b := Button.new()
-	close_b.position = Vector2(834, 594)
-	close_b.size = Vector2(102, 36)
+	close_b.position = Vector2(910, 598)
+	close_b.size = Vector2(106, 36)
 	close_b.text = "知道了 [E]"
 	UiTheme.style_button(close_b, "cyan")
+	close_b.focus_mode = Control.FOCUS_NONE
 	close_b.pressed.connect(_close_modals)
 	_npc_modal.add_child(close_b)
 
@@ -693,6 +809,13 @@ func _refresh_all() -> void:
 	if RelicDB.WEAPONS.has(cur_id):
 		var cur: Dictionary = RelicDB.WEAPONS[cur_id]
 		_hud_weapon_lbl.text = str(cur["name"])
+		if _stance_btn:
+			var is_blade := (cur_id == "forest_blade")
+			_stance_btn.visible = is_blade
+			if is_blade:
+				var s_info: Dictionary = RelicDB.BLADE_STANCES.get(SaveState.blade_stance, RelicDB.BLADE_STANCES["default"])
+				_stance_btn.text = "形态：%s（%s）" % [str(s_info["name"]), str(s_info["role"])]
+				_stance_btn.tooltip_text = str(s_info["desc"])
 		var wtex := _load_tex("res://assets/smoke/weapons/weapon_%s.png" % cur_id)
 		if wtex:
 			_hud_weapon_icon.texture = wtex
@@ -720,6 +843,7 @@ func _refresh_all() -> void:
 		if _npc_visuals.has(sid):
 			var nv: NpcSlotVisual = _npc_visuals[sid]
 			nv.unlocked = unlocked
+			nv.ready_badge = (sid == "merchant" and SaveState.has_merchant_loadout()) or (sid == "shrine" and SaveState.total_oath_level() > 0)
 
 	# 更新失落城堡风 3×4 天赋树节点与详情面板
 	for branch in _cards.keys():
@@ -774,10 +898,37 @@ func _refresh_all() -> void:
 
 	if _comic_btn:
 		var unlocked_act1 := SaveState.runs_played >= 1 or SaveState.unlocked_enemies.has("guard")
-		var is_new := unlocked_act1 and not SaveState.seen_comics.has("act1_prologue")
-		_comic_btn.text = "★ 追忆 · 新章节" if is_new else "追忆漫画 · 1幕"
+		var unlocked_act2 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("guard")
+		var unlocked_act3 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_abyss")
+		var unlocked_act4 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_sanctum")
+		var unlocked_act5 := SaveState.clears >= 2 or SaveState.unlocked_enemies.has("dark_core")
+		var new_act5 := unlocked_act5 and not SaveState.seen_comics.has("act5_true_end")
+		var new_act4 := unlocked_act4 and not SaveState.seen_comics.has("act4_return")
+		var new_act3 := unlocked_act3 and not SaveState.seen_comics.has("act3_theft")
+		var new_act2 := unlocked_act2 and not SaveState.seen_comics.has("act2_footprint")
+		var new_act1 := unlocked_act1 and not SaveState.seen_comics.has("act1_prologue")
+		if new_act5:
+			_comic_btn.text = "★ 真结局 · 第5幕"
+		elif new_act4:
+			_comic_btn.text = "★ 追忆 · 第4幕"
+		elif new_act3:
+			_comic_btn.text = "★ 追忆 · 第3幕"
+		elif new_act2:
+			_comic_btn.text = "★ 追忆 · 第2幕"
+		elif new_act1:
+			_comic_btn.text = "★ 追忆 · 新章节"
+		elif unlocked_act5:
+			_comic_btn.text = "追忆漫画 · 全5幕"
+		elif unlocked_act4:
+			_comic_btn.text = "追忆漫画 · 4幕"
+		elif unlocked_act3:
+			_comic_btn.text = "追忆漫画 · 3幕"
+		elif unlocked_act2:
+			_comic_btn.text = "追忆漫画 · 2幕"
+		else:
+			_comic_btn.text = "追忆漫画 · 1幕"
 	if _codex_btn:
-		var total_codex := RelicDB.RELICS.size() + RelicDB.DUOS.size() + 16
+		var total_codex := RelicDB.RELICS.size() + RelicDB.DUOS.size() + 17
 		var unlocked_codex := SaveState.unlocked_relics.size() + SaveState.unlocked_enemies.size()
 		_codex_btn.text = "森海图鉴（%d/%d）" % [unlocked_codex, total_codex]
 
@@ -908,11 +1059,56 @@ func _open_lamp_modal() -> void:
 
 
 func _open_npc_modal(slot: Dictionary, unlocked: bool) -> void:
+	if unlocked and str(slot.get("id", "")) == "merchant":
+		_open_merchant_modal()
+		return
+	if unlocked and str(slot.get("id", "")) == "shrine":
+		_open_shrine_modal()
+		return
 	_modal_open = true
 	_npc_modal.visible = true
 	_prompt_panel.visible = false
-	_npc_title_lbl.text = str(slot["title"] if unlocked else slot["locked_title"])
-	_npc_body_lbl.text = str(slot["dialogue"] if unlocked else slot["locked_tip"])
+	_npc_cur_slot = slot
+	var is_traveler := unlocked and str(slot.get("id", "")) == "traveler"
+	if _npc_next_btn:
+		var tlines := _unlocked_traveler_lines() if is_traveler else []
+		_npc_next_btn.visible = tlines.size() > 1
+	if is_traveler:
+		var tlines2 := _unlocked_traveler_lines()
+		_traveler_line_idx = clampi(_traveler_line_idx, 0, maxi(0, tlines2.size() - 1))
+		if not tlines2.is_empty():
+			var item: Dictionary = tlines2[_traveler_line_idx]
+			_npc_title_lbl.text = str(item["title"])
+			_npc_body_lbl.text = str(item["text"])
+		else:
+			_npc_title_lbl.text = str(slot["title"])
+			_npc_body_lbl.text = str(slot["dialogue"])
+	else:
+		_npc_title_lbl.text = str(slot["title"] if unlocked else slot["locked_title"])
+		_npc_body_lbl.text = str(slot["dialogue"] if unlocked else slot["locked_tip"])
+	if _npc_portrait_rect:
+		var ppath := str(slot.get("portrait", "")) if unlocked else ""
+		_npc_portrait_rect.texture = _load_tex(ppath) if not ppath.is_empty() else null
+		_npc_portrait_rect.visible = unlocked and (_npc_portrait_rect.texture != null)
+	Sfx.play("spore", -10.0)
+
+
+func _unlocked_traveler_lines() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in TRAVELER_LINES:
+		if SaveState.runs_played >= int(item["req_runs"]) and SaveState.clears >= int(item["req_clears"]):
+			out.append(item)
+	return out
+
+
+func _next_traveler_line() -> void:
+	var tlines := _unlocked_traveler_lines()
+	if tlines.is_empty():
+		return
+	_traveler_line_idx = (_traveler_line_idx + 1) % tlines.size()
+	var item: Dictionary = tlines[_traveler_line_idx]
+	_npc_title_lbl.text = str(item["title"])
+	_npc_body_lbl.text = str(item["text"])
 	Sfx.play("spore", -10.0)
 
 
@@ -922,6 +1118,10 @@ func _close_modals() -> void:
 		_lamp_modal.visible = false
 	if _npc_modal:
 		_npc_modal.visible = false
+	if _merchant_modal:
+		_merchant_modal.visible = false
+	if _shrine_modal:
+		_shrine_modal.visible = false
 	if _codex_modal:
 		_codex_modal.visible = false
 	if _comic_modal:
@@ -947,15 +1147,15 @@ func _setup_bgm(filename: String) -> void:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as Texture2D
+		if res:
+			return res
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img:
 			return ImageTexture.create_from_image(img)
-	if ResourceLoader.exists(res_path):
-		var res := load(res_path) as Texture2D
-		if res:
-			return res
 	return null
 
 
@@ -1040,7 +1240,8 @@ func _open_codex(tab: String) -> void:
 			var got := SaveState.unlocked_relics.has(rid)
 			if got:
 				unlocked_cnt += 1
-				lines.append("[color=#7FE3E0]■ %s[/color]（%s）— %s" % [info["name"], info["tag"], info["desc"]])
+				var rinfo := RelicDB.get_rarity_info(info)
+				lines.append("[color=#%s]■ [%s] %s[/color]（%s）— %s" % [rinfo["color"].to_html(false), rinfo["name"], info["name"], info["tag"], info["desc"]])
 			else:
 				lines.append("[color=#556B7A]□ ???（%s · 局内拾取解锁）[/color]" % info["tag"])
 		lines.append("")
@@ -1073,6 +1274,7 @@ func _open_codex(tab: String) -> void:
 			{"id": "sanctum_acolyte", "name": "浮空金羽祭灵（第3层）", "hp": "155 HP", "tip": "为残血队友治疗 18% 生命并释放十字回旋琥珀弹"},
 			{"id": "sanctum_stalker", "name": "棘藤猎手（第3层）", "hp": "145 HP", "tip": "侧翼滑步包抄后突进，沿途留下延迟引爆的棘刺雷"},
 			{"id": "boss_sanctum", "name": "表层关底 · 枯荣圣殿巨像", "hp": "2650 HP", "tip": "圣殿光柱矩阵、二连震地冲锋、旋转十字激光，半血召唤炮塔与祭灵护卫"},
+			{"id": "dark_core", "name": "真结局 · 蚀心暗核", "hp": "3400 HP", "tip": "二周目怀表觉醒的终局暗影；蚀心裂隙、逆时瞬闪、暗渊螺旋，半血唤影二阶段"},
 		]
 		var ecnt := 0
 		for e in enemies:
@@ -1105,10 +1307,60 @@ func _build_comic_modal() -> void:
 
 	_comic_title = Label.new()
 	_comic_title.position = Vector2(80, 14)
-	_comic_title.size = Vector2(800, 32)
-	_comic_title.add_theme_font_size_override("font_size", 20)
+	_comic_title.size = Vector2(540, 32)
+	_comic_title.add_theme_font_size_override("font_size", 19)
 	_comic_title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52))
 	_comic_modal.add_child(_comic_title)
+
+	_comic_act1_btn = Button.new()
+	_comic_act1_btn.position = Vector2(630, 12)
+	_comic_act1_btn.size = Vector2(84, 34)
+	_comic_act1_btn.text = "第一幕"
+	_comic_act1_btn.add_theme_font_size_override("font_size", 12)
+	UiTheme.style_button(_comic_act1_btn, "amber")
+	_comic_act1_btn.focus_mode = Control.FOCUS_NONE
+	_comic_act1_btn.pressed.connect(func() -> void: _play_motion_comic("act1"))
+	_comic_modal.add_child(_comic_act1_btn)
+
+	_comic_act2_btn = Button.new()
+	_comic_act2_btn.position = Vector2(720, 12)
+	_comic_act2_btn.size = Vector2(84, 34)
+	_comic_act2_btn.text = "第二幕"
+	_comic_act2_btn.add_theme_font_size_override("font_size", 12)
+	UiTheme.style_button(_comic_act2_btn, "ghost")
+	_comic_act2_btn.focus_mode = Control.FOCUS_NONE
+	_comic_act2_btn.pressed.connect(func() -> void: _play_motion_comic("act2"))
+	_comic_modal.add_child(_comic_act2_btn)
+
+	_comic_act3_btn = Button.new()
+	_comic_act3_btn.position = Vector2(810, 12)
+	_comic_act3_btn.size = Vector2(84, 34)
+	_comic_act3_btn.text = "第三幕"
+	_comic_act3_btn.add_theme_font_size_override("font_size", 12)
+	UiTheme.style_button(_comic_act3_btn, "ghost")
+	_comic_act3_btn.focus_mode = Control.FOCUS_NONE
+	_comic_act3_btn.pressed.connect(func() -> void: _play_motion_comic("act3"))
+	_comic_modal.add_child(_comic_act3_btn)
+
+	_comic_act4_btn = Button.new()
+	_comic_act4_btn.position = Vector2(900, 12)
+	_comic_act4_btn.size = Vector2(84, 34)
+	_comic_act4_btn.text = "第四幕"
+	_comic_act4_btn.add_theme_font_size_override("font_size", 12)
+	UiTheme.style_button(_comic_act4_btn, "ghost")
+	_comic_act4_btn.focus_mode = Control.FOCUS_NONE
+	_comic_act4_btn.pressed.connect(func() -> void: _play_motion_comic("act4"))
+	_comic_modal.add_child(_comic_act4_btn)
+
+	_comic_act5_btn = Button.new()
+	_comic_act5_btn.position = Vector2(990, 12)
+	_comic_act5_btn.size = Vector2(88, 34)
+	_comic_act5_btn.text = "第五幕"
+	_comic_act5_btn.add_theme_font_size_override("font_size", 12)
+	UiTheme.style_button(_comic_act5_btn, "ghost")
+	_comic_act5_btn.focus_mode = Control.FOCUS_NONE
+	_comic_act5_btn.pressed.connect(func() -> void: _play_motion_comic("act5"))
+	_comic_modal.add_child(_comic_act5_btn)
 
 	var skip_btn := Button.new()
 	skip_btn.position = Vector2(1086, 12)
@@ -1374,6 +1626,37 @@ func _play_motion_comic(act_id: String) -> void:
 	_comic_modal.visible = true
 	if get_viewport().gui_get_focus_owner():
 		get_viewport().gui_release_focus()
+	var unlocked_act2 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("guard")
+	var unlocked_act3 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_abyss")
+	var unlocked_act4 := SaveState.clears >= 1 or SaveState.unlocked_enemies.has("boss_sanctum")
+	var unlocked_act5 := SaveState.clears >= 2 or SaveState.unlocked_enemies.has("dark_core")
+	if act_id == "act5" and not unlocked_act5:
+		act_id = "act4" if unlocked_act4 else ("act3" if unlocked_act3 else ("act2" if unlocked_act2 else "act1"))
+	if act_id == "act4" and not unlocked_act4:
+		act_id = "act3" if unlocked_act3 else ("act2" if unlocked_act2 else "act1")
+	if act_id == "act3" and not unlocked_act3:
+		act_id = "act2" if unlocked_act2 else "act1"
+	if act_id == "act2" and not unlocked_act2:
+		act_id = "act1"
+	_comic_cur_act = act_id
+	if _comic_act1_btn:
+		UiTheme.style_button(_comic_act1_btn, "amber" if act_id == "act1" else "ghost")
+	if _comic_act2_btn:
+		_comic_act2_btn.disabled = not unlocked_act2
+		_comic_act2_btn.text = "第二幕" if unlocked_act2 else "二幕[锁]"
+		UiTheme.style_button(_comic_act2_btn, "cyan" if act_id == "act2" else "ghost")
+	if _comic_act3_btn:
+		_comic_act3_btn.disabled = not unlocked_act3
+		_comic_act3_btn.text = "第三幕" if unlocked_act3 else "三幕[锁]"
+		UiTheme.style_button(_comic_act3_btn, "amber" if act_id == "act3" else "ghost")
+	if _comic_act4_btn:
+		_comic_act4_btn.disabled = not unlocked_act4
+		_comic_act4_btn.text = "第四幕" if unlocked_act4 else "四幕[锁]"
+		UiTheme.style_button(_comic_act4_btn, "cyan" if act_id == "act4" else "ghost")
+	if _comic_act5_btn:
+		_comic_act5_btn.disabled = not unlocked_act5
+		_comic_act5_btn.text = "第五幕" if unlocked_act5 else "五幕[锁]"
+		UiTheme.style_button(_comic_act5_btn, "amber" if act_id == "act5" else "ghost")
 	_comic_idx = 0
 	_comic_sheet_idx = 0
 	_comic_sheets.clear()
@@ -1463,6 +1746,312 @@ func _play_motion_comic(act_id: String) -> void:
 				],
 			},
 		]
+	elif act_id == "act2":
+		SaveState.mark_comic_seen("act2_footprint")
+		_comic_title.text = "第二幕《窃火者的足迹》"
+		_comic_sheets = [
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act2_s1_p1_bg.png",
+						"voice": "res://assets/audio/voice/act2_p1.wav",
+						"speaker": "希露 · 古碑前",
+						"line": "「这不是探路留下的记号……先生是一路杀过去的？」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s1_p1_sylva.png", "pos": Vector2(360, 56), "size": Vector2(144, 190), "offset": Vector2(30, 10), "scale": Vector2(0.95, 0.95), "delay": 0.16, "dur": 0.45, "shadow": true, "tint": Color(0.92, 0.94, 0.96, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act2_s1_p2_bg.png",
+						"voice": "res://assets/audio/voice/act2_p2.wav",
+						"speaker": "旁白 · 守卫临终的低语",
+						"line": "林灵并不想伤她，却死死盯着她胸口的吊坠——『……窃火之血……不准再靠近……』",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s1_p2_spirit.png", "pos": Vector2(170, 24), "size": Vector2(151, 212), "offset": Vector2(0, 16), "scale": Vector2(0.90, 0.90), "delay": 0.18, "dur": 0.48, "glow": Color(0.54, 0.78, 0.96, 0.36), "tint": Color(0.92, 0.95, 0.98, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act2_s1_p3_bg.png",
+						"voice": "res://assets/audio/voice/act2_p3.wav",
+						"speaker": "希露 · 错愕的真相一角",
+						"line": "「『窃火』……？先生当年救我的那缕火，根本不是什么森海的恩赐？」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s1_p3_sylva.png", "pos": Vector2(210, 22), "size": Vector2(109, 224), "offset": Vector2(-34, 8), "scale": Vector2(0.94, 0.94), "delay": 0.18, "dur": 0.46, "shadow": true, "glow": Color(0.32, 0.90, 0.94, 0.34), "tint": Color(0.93, 0.94, 0.97, 1.0)},
+						],
+					},
+				],
+			},
+			{
+				"layout": "3_top1_bot2",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act2_s2_p1_bg.png",
+						"voice": "res://assets/audio/voice/act2_p4.wav",
+						"speaker": "旁白 · 沼泽边缘",
+						"line": "石阶尽头没有等她的人，只有被沼泽毒雾腐蚀得千疮百孔的旧衣角。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s2_p1_relic.png", "pos": Vector2(300, 92), "size": Vector2(145, 146), "offset": Vector2(-16, 12), "scale": Vector2(0.86, 0.86), "delay": 0.16, "dur": 0.44, "shadow": true, "tint": Color(0.90, 0.93, 0.92, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act2_s2_p2_bg.png",
+						"voice": "res://assets/audio/voice/act2_p5.wav",
+						"speaker": "旁白 · 深渊水母的窥视",
+						"line": "沼泽深处的意志苏醒了，它认出了那缕失窃已久的初火。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s2_p2_tentacles.png", "pos": Vector2(164, 12), "size": Vector2(225, 228), "offset": Vector2(0, 18), "scale": Vector2(0.90, 0.90), "delay": 0.18, "dur": 0.48, "glow": Color(0.34, 0.72, 0.98, 0.38), "tint": Color(0.92, 0.94, 0.99, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act2_s2_p3_bg.png",
+						"voice": "res://assets/audio/voice/act2_p6.wav",
+						"speaker": "希露 · 决意前行",
+						"line": "「哪怕是偷来的火……那也是先生用命护下来的光！」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act2_s2_p3_sylva.png", "pos": Vector2(180, 28), "size": Vector2(150, 218), "offset": Vector2(-36, 8), "scale": Vector2(0.94, 0.94), "delay": 0.20, "dur": 0.46, "shadow": true, "glow": Color(0.36, 0.92, 0.84, 0.32), "tint": Color(0.94, 0.96, 0.95, 1.0)},
+						],
+					},
+				],
+			},
+		]
+	elif act_id == "act3":
+		SaveState.mark_comic_seen("act3_theft")
+		_comic_title.text = "第三幕《求而不得，唯有强夺》"
+		_comic_sheets = [
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act3_s1_p1_bg.png",
+						"voice": "res://assets/audio/voice/act3_p1.wav",
+						"speaker": "奥林（青年） · 母树圣坛前",
+						"line": "「求求你……她还是个刚出生的小精灵，只要一缕微火就能活下来！」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s1_p1_orin_baby.png", "pos": Vector2(236, 48), "size": Vector2(154, 194), "offset": Vector2(-24, 12), "scale": Vector2(0.95, 0.95), "delay": 0.16, "dur": 0.46, "shadow": true, "tint": Color(0.92, 0.94, 0.98, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s1_p2_bg.png",
+						"voice": "res://assets/audio/voice/act3_p2.wav",
+						"speaker": "旁白 · 母树的拒绝",
+						"line": "可维系森海秩序的母树没有垂怜。在漫长的枯荣法则里，一条脆弱的生命不值得动摇树心。",
+						"layers": [],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s1_p3_bg.png",
+						"voice": "res://assets/audio/voice/act3_p3.wav",
+						"speaker": "奥林（青年） · 决裂",
+						"line": "「既然你救森海不救她……那就别怪我，亲手从你手里抢！」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s1_p3_orin_blood.png", "pos": Vector2(360, 26), "size": Vector2(145, 216), "offset": Vector2(-38, 8), "scale": Vector2(0.94, 0.94), "delay": 0.18, "dur": 0.45, "shadow": true, "glow": Color(0.98, 0.56, 0.24, 0.34), "tint": Color(0.96, 0.92, 0.88, 1.0)},
+						],
+					},
+				],
+			},
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act3_s2_p1_bg.png",
+						"voice": "res://assets/audio/voice/act3_p4.wav",
+						"speaker": "旁白 · 硬抢初火",
+						"line": "那一夜他强夺了一缕初火，也在森海和自己身上种下了无法逆转的诅咒。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s2_p1_orin_steal.png", "pos": Vector2(236, 18), "size": Vector2(152, 218), "offset": Vector2(-28, 12), "scale": Vector2(0.92, 0.92), "delay": 0.18, "dur": 0.46, "shadow": true, "glow": Color(0.36, 0.88, 0.98, 0.40), "tint": Color(0.94, 0.94, 0.99, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s2_p2_bg.png",
+						"voice": "res://assets/audio/voice/act3_p5.wav",
+						"speaker": "旁白 · 「灯下」的五十年谎言",
+						"line": "精灵的一岁抵得上凡人五载。他在「灯下」陪她长大，自己却替她硬扛了整整五十年的枯荣反噬。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act1_p1_sylva.png", "pos": Vector2(226, 74), "size": Vector2(82, 166), "offset": Vector2(24, 8), "scale": Vector2(0.94, 0.94), "delay": 0.22, "dur": 0.44, "shadow": true, "tint": Color(1.0, 0.94, 0.84, 1.0)},
+							{"tex": "res://assets/smoke/comics/act1_p1_orin.png", "pos": Vector2(104, 38), "size": Vector2(132, 202), "offset": Vector2(-24, 8), "scale": Vector2(0.94, 0.94), "delay": 0.14, "dur": 0.44, "shadow": true, "tint": Color(1.0, 0.94, 0.84, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s2_p3_bg.png",
+						"voice": "res://assets/audio/voice/act3_p6.wav",
+						"speaker": "奥林（中年） · 独赴死局",
+						"line": "「债是我欠的，火是我抢的——五十年了，该回去还给它了。」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act1_s1_p3_letter.png", "pos": Vector2(290, 168), "size": Vector2(68, 52), "offset": Vector2(-10, 10), "scale": Vector2(0.80, 0.80), "delay": 0.14, "dur": 0.40, "shadow": true, "tint": Color(0.94, 0.94, 0.96, 1.0)},
+							{"tex": "res://assets/smoke/comics/act1_p2_orin.png", "pos": Vector2(640, 22), "size": Vector2(114, 222), "offset": Vector2(36, 8), "scale": Vector2(0.92, 0.92), "delay": 0.24, "dur": 0.48, "shadow": true, "tint": Color(0.94, 0.95, 0.97, 1.0)},
+						],
+					},
+				],
+			},
+			{
+				"layout": "3_top1_bot2",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act3_s3_p1_bg.png",
+						"voice": "res://assets/audio/voice/act3_p7.wav",
+						"speaker": "希露 · 记忆幻象消散",
+						"line": "「原来您从来不是什么守灯人……您是为了我，与整片森海为敌的罪人啊……」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s3_p1_sylva_cry.png", "pos": Vector2(516, 18), "size": Vector2(88, 224), "offset": Vector2(0, 12), "scale": Vector2(0.95, 0.95), "delay": 0.18, "dur": 0.46, "shadow": true, "glow": Color(0.88, 0.80, 0.44, 0.30), "tint": Color(0.92, 0.95, 0.97, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s3_p2_bg.png",
+						"voice": "res://assets/audio/voice/act3_p8.wav",
+						"speaker": "希露 · 擦干眼泪",
+						"line": "「如果您想用自己的命去还这笔债——我偏不答应！」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s3_p2_sylva_resolve.png", "pos": Vector2(120, 22), "size": Vector2(129, 224), "offset": Vector2(-28, 10), "scale": Vector2(0.94, 0.94), "delay": 0.18, "dur": 0.45, "shadow": true, "glow": Color(0.98, 0.84, 0.46, 0.30), "tint": Color(0.96, 0.95, 0.92, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act3_s3_p3_bg.png",
+						"voice": "res://assets/audio/voice/act3_p9.wav",
+						"speaker": "旁白 · 踏入枯荣圣殿",
+						"line": "第三层『枯荣圣殿』的大门轰然洞开，宿命的尽头就在前方。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act3_s3_p3_sylva_back.png", "pos": Vector2(204, 34), "size": Vector2(138, 214), "offset": Vector2(0, 14), "scale": Vector2(0.92, 0.92), "delay": 0.20, "dur": 0.48, "shadow": true, "glow": Color(1.0, 0.86, 0.48, 0.36), "tint": Color(0.97, 0.94, 0.88, 1.0)},
+						],
+					},
+				],
+			},
+		]
+	elif act_id == "act4":
+		SaveState.mark_comic_seen("act4_return")
+		_comic_title.text = "第四幕 · 一周目结局《停滞的归途》"
+		_comic_sheets = [
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act4_s1_p1_bg.png",
+						"voice": "res://assets/audio/voice/act4_p1.wav",
+						"speaker": "奥林 · 树心前的残影",
+						"line": "「……傻孩子，不是让你别来吗。」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_s1_p1_orin_roots.png", "pos": Vector2(256, 20), "size": Vector2(107, 224), "offset": Vector2(0, 14), "scale": Vector2(0.95, 0.95), "delay": 0.16, "dur": 0.46, "shadow": true, "glow": Color(1.0, 0.84, 0.42, 0.34), "tint": Color(0.96, 0.93, 0.86, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act4_s1_p2_bg.png",
+						"voice": "res://assets/audio/voice/act4_p2.wav",
+						"speaker": "旁白 · 来不及的归还",
+						"line": "火萼已经归位，森海的暴走暂时平息，可吞噬了窃火者的树心封印却已经合拢。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_s1_p2_sylva_reach.png", "pos": Vector2(72, 24), "size": Vector2(180, 218), "offset": Vector2(-36, 8), "scale": Vector2(0.94, 0.94), "delay": 0.18, "dur": 0.45, "shadow": true, "tint": Color(0.96, 0.93, 0.88, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act4_s1_p3_bg.png",
+						"voice": "res://assets/audio/voice/act4_p3.wav",
+						"speaker": "奥林 · 穿越光幕抛出的遗物",
+						"line": "「收好它……只要表针还能重新走动，我们就还有……再见的一天。」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_watch.png", "pos": Vector2(490, 56), "size": Vector2(138, 158), "offset": Vector2(0, -18), "scale": Vector2(0.84, 0.84), "delay": 0.20, "dur": 0.48, "glow": Color(1.0, 0.86, 0.48, 0.48), "tint": Color(1.0, 0.96, 0.88, 1.0)},
+						],
+					},
+				],
+			},
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act4_s2_p1_bg.png",
+						"voice": "res://assets/audio/voice/act4_p4.wav",
+						"speaker": "旁白 · 寂静的树心",
+						"line": "树心陷入了沉睡，森海暂时保住了春天，但先生留在了时间停滞的另一侧。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_s2_p1_sylva_kneel_watch.png", "pos": Vector2(236, 46), "size": Vector2(146, 200), "offset": Vector2(0, 12), "scale": Vector2(0.95, 0.95), "delay": 0.16, "dur": 0.46, "shadow": true, "tint": Color(0.94, 0.95, 0.98, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act4_s2_p2_bg.png",
+						"voice": "res://assets/audio/voice/act4_p5.wav",
+						"speaker": "希露 · 怀表指针的微颤",
+						"line": "「表盘里……还锁着当年圣殿异变的真相？」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_watch.png", "pos": Vector2(174, 86), "size": Vector2(128, 146), "offset": Vector2(0, 12), "scale": Vector2(0.86, 0.86), "delay": 0.18, "dur": 0.45, "shadow": true, "glow": Color(1.0, 0.84, 0.46, 0.42), "tint": Color(1.0, 0.95, 0.86, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act4_s2_p3_bg.png",
+						"voice": "res://assets/audio/voice/act4_p6.wav",
+						"speaker": "旁白 · 开启轮回的誓言",
+						"line": "获得关键道具【停走的黄铜怀表】——带着它重返森海深处，或许能揪出真正令树心狂乱的元凶。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_s2_p3_sylva_stand.png", "pos": Vector2(246, 16), "size": Vector2(108, 228), "offset": Vector2(-34, 8), "scale": Vector2(0.95, 0.95), "delay": 0.18, "dur": 0.46, "shadow": true, "tint": Color(0.96, 0.97, 0.94, 1.0)},
+						],
+					},
+				],
+			},
+		]
+	elif act_id == "act5":
+		SaveState.mark_comic_seen("act5_true_end")
+		_comic_title.text = "第五幕 · 真结局《弑暗归灯》"
+		_comic_sheets = [
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act5_s1_p1_bg.png",
+						"voice": "res://assets/audio/voice/act5_p1.wav",
+						"speaker": "旁白 · 逼出寄生黑暗物",
+						"line": "当【停走的黄铜怀表】再次响起滴答声，一直潜伏在树心深处、令母树发狂衰败的黑暗物终于无所遁形。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act5_s1_p1_dark_core.png", "pos": Vector2(214, 28), "size": Vector2(194, 184), "offset": Vector2(0, 14), "scale": Vector2(0.84, 0.84), "delay": 0.16, "dur": 0.46, "glow": Color(0.68, 0.24, 0.92, 0.46), "tint": Color(0.96, 0.90, 1.0, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act5_s1_p2_bg.png",
+						"voice": "res://assets/audio/voice/act5_p2.wav",
+						"speaker": "希露 · 斩碎黑暗源头",
+						"line": "「原来让森海枯萎的从来不是先生的火——而是藏在树心里的你！」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act5_s1_p2_sylva_slash.png", "pos": Vector2(166, 14), "size": Vector2(162, 224), "offset": Vector2(-34, 10), "scale": Vector2(0.92, 0.92), "delay": 0.18, "dur": 0.44, "glow": Color(0.46, 0.98, 0.72, 0.36), "tint": Color(0.98, 0.98, 0.94, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act5_s1_p3_bg.png",
+						"voice": "res://assets/audio/voice/act5_p3.wav",
+						"speaker": "奥林 · 藤蔓松开，重获新生",
+						"line": "「……你这丫头，比当年我抢火的时候还倔啊。」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act5_s1_p3_catch.png", "pos": Vector2(464, 34), "size": Vector2(196, 212), "offset": Vector2(0, 12), "scale": Vector2(0.95, 0.95), "delay": 0.20, "dur": 0.48, "shadow": true, "glow": Color(1.0, 0.88, 0.56, 0.28), "tint": Color(0.98, 0.96, 0.92, 1.0)},
+						],
+					},
+				],
+			},
+			{
+				"layout": "3_top2_bot1",
+				"panels": [
+					{
+						"tex": "res://assets/smoke/comics/act5_s2_p1_bg.png",
+						"voice": "res://assets/audio/voice/act5_p4.wav",
+						"speaker": "旁白 · 并肩走出的清晨",
+						"line": "枯荣终于不再是诅咒，而重新变回了森海的四季。",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act5_s2_p1_walk_home.png", "pos": Vector2(246, 20), "size": Vector2(138, 226), "offset": Vector2(-28, 10), "scale": Vector2(0.94, 0.94), "delay": 0.16, "dur": 0.46, "shadow": true, "tint": Color(1.0, 0.97, 0.90, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act5_s2_p2_bg.png",
+						"voice": "res://assets/audio/voice/act5_p5.wav",
+						"speaker": "奥林 · 重新走动的怀表",
+						"line": "「回去煮壶茶吧，这次哪儿也不去了。」",
+						"layers": [
+							{"tex": "res://assets/smoke/comics/act4_watch.png", "pos": Vector2(276, 128), "size": Vector2(102, 116), "offset": Vector2(0, 10), "scale": Vector2(0.88, 0.88), "delay": 0.18, "dur": 0.44, "shadow": true, "glow": Color(1.0, 0.88, 0.54, 0.34), "tint": Color(1.0, 0.96, 0.88, 1.0)},
+						],
+					},
+					{
+						"tex": "res://assets/smoke/comics/act5_s2_p3_bg.png",
+						"voice": "res://assets/audio/voice/act5_p6.wav",
+						"speaker": "旁白 · 真结局收束",
+						"line": "真结局达成——只要灯下有人，再漫长的冬夜也终会迎来春天。",
+						"layers": [],
+					},
+				],
+			},
+		]
 	_build_comic_sheet(0)
 
 
@@ -1475,12 +2064,14 @@ func _show_comic_page(idx: int) -> void:
 	_comic_speaker.text = str(pg["speaker"])
 	_comic_line.text = str(pg["line"])
 	_comic_page_lbl.text = "第 %d/%d 页 · %d/%d 格" % [_comic_sheet_idx + 1, _comic_sheets.size(), idx + 1, _comic_pages.size()]
+	var voice_len := 0.0
 	if _comic_voice:
 		_comic_voice.stop()
 		var vpath := str(pg.get("voice", ""))
 		if vpath != "" and FileAccess.file_exists(vpath):
 			var vstream := AudioStreamWAV.load_from_file(ProjectSettings.globalize_path(vpath))
 			if vstream:
+				voice_len = vstream.get_length()
 				_comic_voice.stream = vstream
 				_comic_voice.volume_db = Sfx.sfx_db()
 				_comic_voice.play()
@@ -1524,7 +2115,8 @@ func _show_comic_page(idx: int) -> void:
 		_comic_tween.tween_property(sp, "modulate:a", tt.a, du * 0.72).set_delay(dl)
 		_comic_tween.tween_property(sp, "position", tpos, du).set_delay(dl).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_comic_tween.tween_property(sp, "scale", Vector2.ONE, du).set_delay(dl).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_comic_tween.tween_property(_comic_line, "visible_ratio", 1.0, 1.15)
+	var sub_dur := clampf(voice_len * 0.88, 1.15, 22.0) if voice_len > 0.0 else 1.15
+	_comic_tween.tween_property(_comic_line, "visible_ratio", 1.0, sub_dur)
 
 
 func _advance_comic() -> void:
@@ -1549,3 +2141,436 @@ func _advance_comic() -> void:
 		if _comic_voice:
 			_comic_voice.stop()
 		_close_modals()
+
+
+const SUPPLY_DEFS := [
+	{"id": "potion", "name": "满溢晨露瓶", "desc": "开局额外 +1 瓶药水", "cost": 40},
+	{"id": "spores", "name": "旅途行囊", "desc": "开局额外 +40 局内孢子", "cost": 45},
+	{"id": "reroll", "name": "灵光重骰符", "desc": "三选一重骰次数 +2", "cost": 55},
+	{"id": "shield", "name": "临时护身苔", "desc": "开局额外 +2 护盾", "cost": 40},
+]
+
+
+func _build_merchant_modal() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 27
+	add_child(layer)
+
+	_merchant_modal = Control.new()
+	_merchant_modal.size = Vector2(1280, 720)
+	_merchant_modal.visible = false
+	layer.add_child(_merchant_modal)
+
+	var dim := ColorRect.new()
+	dim.size = Vector2(1280, 720)
+	dim.color = Color(0.015, 0.04, 0.075, 0.74)
+	_merchant_modal.add_child(dim)
+
+	var panel := Panel.new()
+	panel.position = Vector2(88, 72)
+	panel.size = Vector2(1104, 576)
+	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.96, Color(0.498, 0.890, 0.878, 0.78), 14, 2))
+	_merchant_modal.add_child(panel)
+	var orn := UiTheme.OrnamentFrame.new()
+	orn.size = panel.size
+	orn.accent_color = Color(0.961, 0.753, 0.396, 0.85)
+	orn.corner_len = 14.0
+	panel.add_child(orn)
+
+	var title := Label.new()
+	title.position = Vector2(30, 18)
+	title.size = Vector2(460, 32)
+	title.text = "◆ 孢子商人的货摊（仅下一次出征生效）"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
+	panel.add_child(title)
+
+	_merchant_bank_lbl = Label.new()
+	_merchant_bank_lbl.position = Vector2(610, 22)
+	_merchant_bank_lbl.size = Vector2(210, 26)
+	_merchant_bank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_merchant_bank_lbl.add_theme_font_size_override("font_size", 16)
+	_merchant_bank_lbl.add_theme_color_override("font_color", Color(0.498, 0.890, 0.878))
+	panel.add_child(_merchant_bank_lbl)
+
+	_merchant_discount_lbl = Label.new()
+	_merchant_discount_lbl.position = Vector2(828, 24)
+	_merchant_discount_lbl.size = Vector2(130, 24)
+	_merchant_discount_lbl.add_theme_font_size_override("font_size", 13)
+	_merchant_discount_lbl.add_theme_color_override("font_color", Color(0.98, 0.84, 0.44))
+	panel.add_child(_merchant_discount_lbl)
+
+	var close_b := Button.new()
+	close_b.position = Vector2(968, 16)
+	close_b.size = Vector2(110, 34)
+	close_b.text = "离开 [E]"
+	UiTheme.style_button(close_b, "ghost")
+	close_b.focus_mode = Control.FOCUS_NONE
+	close_b.pressed.connect(_close_modals)
+	panel.add_child(close_b)
+
+	# 左侧立绘与备战状态栏
+	var left_card := Panel.new()
+	left_card.position = Vector2(26, 68)
+	left_card.size = Vector2(236, 480)
+	left_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.85, Color(0.498, 0.890, 0.878, 0.42), 10, 1))
+	panel.add_child(left_card)
+
+	var port := TextureRect.new()
+	port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	port.position = Vector2(14, 16)
+	port.size = Vector2(208, 248)
+	port.texture = _load_tex("res://assets/smoke/portraits/npc_spore_merchant.png")
+	left_card.add_child(port)
+
+	var quote := Label.new()
+	quote.position = Vector2(16, 274)
+	quote.size = Vector2(204, 72)
+	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quote.text = "「亮晶晶的孢子换出门补给——出发前都能原价退回哦！」"
+	quote.add_theme_font_size_override("font_size", 13)
+	quote.add_theme_color_override("font_color", Color(0.86, 0.93, 0.96))
+	left_card.add_child(quote)
+
+	_merchant_summary_lbl = Label.new()
+	_merchant_summary_lbl.position = Vector2(16, 356)
+	_merchant_summary_lbl.size = Vector2(204, 108)
+	_merchant_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_merchant_summary_lbl.add_theme_font_size_override("font_size", 13)
+	_merchant_summary_lbl.add_theme_color_override("font_color", Color(0.961, 0.78, 0.42))
+	left_card.add_child(_merchant_summary_lbl)
+
+	# 左栏：开局契约遗物（1/3）
+	var col1 := Panel.new()
+	col1.position = Vector2(278, 68)
+	col1.size = Vector2(272, 480)
+	col1.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.82, Color(0.498, 0.890, 0.878, 0.42), 10, 1))
+	panel.add_child(col1)
+	var c1_t := Label.new()
+	c1_t.position = Vector2(16, 14)
+	c1_t.size = Vector2(240, 24)
+	c1_t.text = "① 开局契约遗物（限 1 件）"
+	c1_t.add_theme_font_size_override("font_size", 15)
+	c1_t.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
+	col1.add_child(c1_t)
+
+	_merchant_relic_box = VBoxContainer.new()
+	_merchant_relic_box.position = Vector2(14, 48)
+	_merchant_relic_box.size = Vector2(244, 360)
+	_merchant_relic_box.add_theme_constant_override("separation", 10)
+	col1.add_child(_merchant_relic_box)
+
+	_merchant_reroll_btn = Button.new()
+	_merchant_reroll_btn.position = Vector2(16, 424)
+	_merchant_reroll_btn.size = Vector2(240, 38)
+	UiTheme.style_button(_merchant_reroll_btn, "ghost")
+	_merchant_reroll_btn.focus_mode = Control.FOCUS_NONE
+	_merchant_reroll_btn.pressed.connect(func() -> void:
+		if SaveState.reroll_merchant_stock():
+			Sfx.play("spore", -8.0)
+			_refresh_merchant_modal()
+			_refresh_all()
+	)
+	col1.add_child(_merchant_reroll_btn)
+
+	# 中栏：出征补给袋（限 2 项）
+	var col2 := Panel.new()
+	col2.position = Vector2(566, 68)
+	col2.size = Vector2(262, 480)
+	col2.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.82, Color(0.498, 0.890, 0.878, 0.42), 10, 1))
+	panel.add_child(col2)
+	var c2_t := Label.new()
+	c2_t.position = Vector2(16, 14)
+	c2_t.size = Vector2(230, 24)
+	c2_t.text = "② 出征补给袋（限 2 项）"
+	c2_t.add_theme_font_size_override("font_size", 15)
+	c2_t.add_theme_color_override("font_color", Color(0.498, 0.890, 0.878))
+	col2.add_child(c2_t)
+
+	_merchant_supply_box = VBoxContainer.new()
+	_merchant_supply_box.position = Vector2(14, 48)
+	_merchant_supply_box.size = Vector2(234, 414)
+	_merchant_supply_box.add_theme_constant_override("separation", 10)
+	col2.add_child(_merchant_supply_box)
+
+	# 右栏：旧货情报（方案 A）
+	var col3 := Panel.new()
+	col3.position = Vector2(844, 68)
+	col3.size = Vector2(234, 480)
+	col3.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.82, Color(0.961, 0.753, 0.396, 0.48), 10, 1))
+	panel.add_child(col3)
+	var c3_t := Label.new()
+	c3_t.position = Vector2(16, 14)
+	c3_t.size = Vector2(202, 24)
+	c3_t.text = "③ 旧货情报（收集向）"
+	c3_t.add_theme_font_size_override("font_size", 15)
+	c3_t.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
+	col3.add_child(c3_t)
+
+	var intel_desc := Label.new()
+	intel_desc.position = Vector2(16, 62)
+	intel_desc.size = Vector2(202, 190)
+	intel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intel_desc.text = "「商人在第 1 层的林间旧货堆里标出了你还没见过的遗物痕迹。」\n\n效果：下一次出征第 1 层的遗物三选一，大幅提高未收录遗物的出现权重。\n\n不直接增加开局战力，适合后期收集图鉴与消化库存孢子。"
+	intel_desc.add_theme_font_size_override("font_size", 13)
+	intel_desc.add_theme_color_override("font_color", Color(0.88, 0.93, 0.96))
+	col3.add_child(intel_desc)
+
+	_merchant_intel_state = Label.new()
+	_merchant_intel_state.position = Vector2(16, 368)
+	_merchant_intel_state.size = Vector2(202, 28)
+	_merchant_intel_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_merchant_intel_state.add_theme_font_size_override("font_size", 13)
+	col3.add_child(_merchant_intel_state)
+
+	_merchant_intel_btn = Button.new()
+	_merchant_intel_btn.position = Vector2(16, 404)
+	_merchant_intel_btn.size = Vector2(202, 48)
+	UiTheme.style_button(_merchant_intel_btn, "gold")
+	_merchant_intel_btn.focus_mode = Control.FOCUS_NONE
+	_merchant_intel_btn.pressed.connect(func() -> void:
+		if SaveState.toggle_merchant_intel():
+			Sfx.play("relic", -8.0)
+			_refresh_merchant_modal()
+			_refresh_all()
+	)
+	col3.add_child(_merchant_intel_btn)
+
+
+func _open_merchant_modal() -> void:
+	SaveState.ensure_merchant_stock(false)
+	_modal_open = true
+	_merchant_modal.visible = true
+	_prompt_panel.visible = false
+	Sfx.play("spore", -10.0)
+	_refresh_merchant_modal()
+
+
+func _refresh_merchant_modal() -> void:
+	if not _merchant_modal:
+		return
+	_merchant_bank_lbl.text = "库存孢子：%d" % SaveState.spores_bank
+	_merchant_discount_lbl.text = "★ 寻幽 85 折生效" if SaveState.light_lv >= 4 else ""
+
+	var sum_lines: Array[String] = ["已备战："]
+	if not SaveState.merchant_relic.is_empty():
+		sum_lines.append("• 遗物：" + str(RelicDB.get_item(SaveState.merchant_relic).get("name", SaveState.merchant_relic)))
+	for sid in SaveState.merchant_supplies:
+		for sdef in SUPPLY_DEFS:
+			if sdef["id"] == sid:
+				sum_lines.append("• 补给：" + str(sdef["name"]))
+	if SaveState.merchant_intel:
+		sum_lines.append("• 旧货情报（生效中）")
+	if sum_lines.size() == 1:
+		sum_lines.append("（尚未选购，空手出发）")
+	_merchant_summary_lbl.text = "\n".join(sum_lines)
+
+	for ch in _merchant_relic_box.get_children():
+		ch.queue_free()
+	var rcost := SaveState.merchant_price(SaveState.MERCHANT_RELIC_COST)
+	for rid in SaveState.merchant_stock:
+		var info := RelicDB.get_item(rid)
+		var owned_pick := (SaveState.merchant_relic == rid)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(244, 102)
+		b.focus_mode = Control.FOCUS_NONE
+		var rname := str(info.get("name", rid))
+		var rdesc := str(info.get("short", info.get("desc", "")))
+		if rdesc.length() > 26:
+			rdesc = rdesc.substr(0, 26) + "…"
+		b.text = "%s\n%s\n[%s]" % [rname, rdesc, "已备战 · 点击退回" if owned_pick else ("%d 孢子购买" % rcost)]
+		b.add_theme_font_size_override("font_size", 13)
+		UiTheme.style_button(b, "gold" if owned_pick else "cyan")
+		var r_copy := rid
+		b.pressed.connect(func() -> void:
+			if SaveState.toggle_merchant_relic(r_copy):
+				Sfx.play("relic", -8.0)
+				_refresh_merchant_modal()
+				_refresh_all()
+		)
+		_merchant_relic_box.add_child(b)
+
+	var rrcost := SaveState.merchant_price(SaveState.MERCHANT_REROLL_COST)
+	_merchant_reroll_btn.text = "刷新货架（%d 孢子）" % rrcost
+	_merchant_reroll_btn.disabled = SaveState.spores_bank < rrcost
+
+	for ch in _merchant_supply_box.get_children():
+		ch.queue_free()
+	for sdef in SUPPLY_DEFS:
+		var sid: String = str(sdef["id"])
+		var picked := SaveState.merchant_supplies.has(sid)
+		var scost := SaveState.merchant_price(int(sdef["cost"]))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(234, 88)
+		b.focus_mode = Control.FOCUS_NONE
+		var full := (not picked and SaveState.merchant_supplies.size() >= 2)
+		var status := "已备战 · 点击退回" if picked else ("已选满 2 项" if full else ("%d 孢子购买" % scost))
+		b.text = "%s\n%s\n[%s]" % [sdef["name"], sdef["desc"], status]
+		b.add_theme_font_size_override("font_size", 13)
+		UiTheme.style_button(b, "gold" if picked else "ghost")
+		b.disabled = full
+		b.pressed.connect(func() -> void:
+			if SaveState.toggle_merchant_supply(sid):
+				Sfx.play("spore", -8.0)
+				_refresh_merchant_modal()
+				_refresh_all()
+		)
+		_merchant_supply_box.add_child(b)
+
+	var icost := SaveState.merchant_price(SaveState.MERCHANT_INTEL_COST)
+	if SaveState.merchant_intel:
+		_merchant_intel_state.text = "★ 已购入，第 1 层生效"
+		_merchant_intel_state.add_theme_color_override("font_color", Color(0.42, 0.94, 0.82))
+		_merchant_intel_btn.text = "退回情报（原价退款）"
+		UiTheme.style_button(_merchant_intel_btn, "cyan")
+	else:
+		_merchant_intel_state.text = "未购入 · 可消化溢出孢子"
+		_merchant_intel_state.add_theme_color_override("font_color", Color(0.75, 0.84, 0.90))
+		_merchant_intel_btn.text = "购入旧货情报（%d 孢子）" % icost
+		UiTheme.style_button(_merchant_intel_btn, "gold")
+
+
+func _build_shrine_modal() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 28
+	add_child(layer)
+
+	_shrine_modal = Control.new()
+	_shrine_modal.size = Vector2(1280, 720)
+	_shrine_modal.visible = false
+	layer.add_child(_shrine_modal)
+
+	var dim := ColorRect.new()
+	dim.size = Vector2(1280, 720)
+	dim.color = Color(0.015, 0.04, 0.075, 0.74)
+	_shrine_modal.add_child(dim)
+
+	var panel := Panel.new()
+	panel.position = Vector2(160, 86)
+	panel.size = Vector2(960, 548)
+	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.96, Color(0.498, 0.890, 0.878, 0.80), 14, 2))
+	_shrine_modal.add_child(panel)
+	var orn := UiTheme.OrnamentFrame.new()
+	orn.size = panel.size
+	orn.accent_color = Color(0.961, 0.753, 0.396, 0.85)
+	orn.corner_len = 14.0
+	panel.add_child(orn)
+
+	var title := Label.new()
+	title.position = Vector2(30, 18)
+	title.size = Vector2(480, 32)
+	title.text = "◆ 森海回响石龛 · 挑战誓约"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
+	panel.add_child(title)
+
+	var close_b := Button.new()
+	close_b.position = Vector2(822, 16)
+	close_b.size = Vector2(110, 34)
+	close_b.text = "返回 [E]"
+	UiTheme.style_button(close_b, "ghost")
+	close_b.focus_mode = Control.FOCUS_NONE
+	close_b.pressed.connect(_close_modals)
+	panel.add_child(close_b)
+
+	# 左侧石龛立绘与誓约总览
+	var left_card := Panel.new()
+	left_card.position = Vector2(26, 68)
+	left_card.size = Vector2(268, 452)
+	left_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.84, Color(0.498, 0.890, 0.878, 0.44), 10, 1))
+	panel.add_child(left_card)
+
+	var port := TextureRect.new()
+	port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	port.position = Vector2(22, 18)
+	port.size = Vector2(224, 240)
+	port.texture = _load_tex("res://assets/smoke/portraits/npc_echo_shrine.png")
+	left_card.add_child(port)
+
+	_shrine_heat_lbl = Label.new()
+	_shrine_heat_lbl.position = Vector2(18, 272)
+	_shrine_heat_lbl.size = Vector2(232, 30)
+	_shrine_heat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shrine_heat_lbl.add_theme_font_size_override("font_size", 18)
+	_shrine_heat_lbl.add_theme_color_override("font_color", Color(0.961, 0.753, 0.396))
+	left_card.add_child(_shrine_heat_lbl)
+
+	_shrine_mult_lbl = Label.new()
+	_shrine_mult_lbl.position = Vector2(18, 306)
+	_shrine_mult_lbl.size = Vector2(232, 28)
+	_shrine_mult_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shrine_mult_lbl.add_theme_font_size_override("font_size", 15)
+	_shrine_mult_lbl.add_theme_color_override("font_color", Color(0.498, 0.890, 0.878))
+	left_card.add_child(_shrine_mult_lbl)
+
+	_shrine_best_lbl = Label.new()
+	_shrine_best_lbl.position = Vector2(18, 340)
+	_shrine_best_lbl.size = Vector2(232, 26)
+	_shrine_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shrine_best_lbl.add_theme_font_size_override("font_size", 13)
+	_shrine_best_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.90))
+	left_card.add_child(_shrine_best_lbl)
+
+	var clear_b := Button.new()
+	clear_b.position = Vector2(44, 392)
+	clear_b.size = Vector2(180, 38)
+	clear_b.text = "清空全部誓约"
+	UiTheme.style_button(clear_b, "ghost")
+	clear_b.focus_mode = Control.FOCUS_NONE
+	clear_b.pressed.connect(func() -> void:
+		SaveState.clear_oaths()
+		Sfx.play("spore", -8.0)
+		_refresh_shrine_modal()
+		_refresh_all()
+	)
+	left_card.add_child(clear_b)
+
+	# 右侧誓约切换列表
+	_shrine_oath_box = VBoxContainer.new()
+	_shrine_oath_box.position = Vector2(314, 72)
+	_shrine_oath_box.size = Vector2(616, 444)
+	_shrine_oath_box.add_theme_constant_override("separation", 12)
+	panel.add_child(_shrine_oath_box)
+
+
+func _open_shrine_modal() -> void:
+	_modal_open = true
+	_shrine_modal.visible = true
+	_prompt_panel.visible = false
+	Sfx.play("spore", -10.0)
+	_refresh_shrine_modal()
+
+
+func _refresh_shrine_modal() -> void:
+	if not _shrine_modal:
+		return
+	var lv := SaveState.total_oath_level()
+	var mult := SaveState.oath_spore_mult()
+	_shrine_heat_lbl.text = "当前回响等级：%d / 7" % lv
+	_shrine_mult_lbl.text = "孢子收益倍率：%.2fx" % mult
+	_shrine_best_lbl.text = "历史最高通关：回响 %d" % SaveState.max_oath_clear
+
+	for ch in _shrine_oath_box.get_children():
+		ch.queue_free()
+	for od in SaveState.OATH_DEFS:
+		var oid: String = str(od["id"])
+		var cur_lv: int = SaveState.get_oath_lv(oid)
+		var max_lv: int = int(od["max_lv"])
+		var desc_str: String = str(od["desc"][mini(cur_lv, max_lv)])
+		var bonus_pct: int = int(round(float(od["spore_bonus"][mini(cur_lv, max_lv)]) * 100.0))
+		var bonus_txt := ("孢子 +%d%%" % bonus_pct) if bonus_pct > 0 else "点击开启"
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(616, 78)
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = "◆ %s  [%d / %d]    —    %s    （%s）" % [str(od["name"]), cur_lv, max_lv, desc_str, bonus_txt]
+		b.add_theme_font_size_override("font_size", 15)
+		UiTheme.style_button(b, "gold" if cur_lv > 0 else "ghost")
+		b.pressed.connect(func() -> void:
+			SaveState.cycle_oath(oid)
+			Sfx.play("relic", -8.0)
+			_refresh_shrine_modal()
+			_refresh_all()
+		)
+		_shrine_oath_box.add_child(b)

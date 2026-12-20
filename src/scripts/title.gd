@@ -187,13 +187,15 @@ func _process(delta: float) -> void:
 			marker.modulate = Color(0.910, 0.635, 0.294, 0.72) if bool(entry["primary"]) else Color(0.498, 0.890, 0.878, 0.55)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if _prologue_active and _prologue_ready:
 		var accept := false
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 				accept = true
 		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			accept = true
+		elif event is InputEventScreenTouch and event.pressed:
 			accept = true
 		if accept:
 			get_viewport().set_input_as_handled()
@@ -534,6 +536,7 @@ func _build_prologue_overlay() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.024, 0.055, 0.094, 0.94)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_prologue_layer.add_child(dim)
 
 	var lines := [

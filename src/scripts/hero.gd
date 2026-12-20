@@ -45,6 +45,7 @@ var _iai_slash_pending := false
 var _iai_slash_aim := Vector2.RIGHT
 var _iai_chain_window := 0.0
 var _iai_parry_crit := false
+var _iai_mark_left := 0.0
 var _wand_stacks := 0
 var _wand_stack_decay := 0.0
 var _bow_backflip_left := 0.0
@@ -205,6 +206,7 @@ func _process(delta: float) -> void:
 	_atk_anim_left = maxf(0.0, _atk_anim_left - delta)
 	_iai_recovery_left = maxf(0.0, _iai_recovery_left - delta)
 	_iai_chain_window = maxf(0.0, _iai_chain_window - delta)
+	_iai_mark_left = maxf(0.0, _iai_mark_left - delta)
 	_wand_stack_decay = maxf(0.0, _wand_stack_decay - delta)
 	if _wand_stack_decay <= 0.0:
 		_wand_stacks = 0
@@ -404,7 +406,8 @@ func _check_perfect_dash() -> void:
 func _try_shoot(aim: Vector2) -> void:
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
 	var wand_od := (1.0 + float(_wand_stacks) * 0.07) if (RunState.selected_weapon == "dew_wand" and RunState.has_aspect("wand_overdrive")) else 1.0
-	var rate: float = float(wcfg.get("fire_rate", 4.0)) * RunState.fire_rate_mult * (1.15 if _dash_boost_left > 0.0 else 1.0) * wand_od
+	var blade_swift := 1.20 if (RunState.selected_weapon == "forest_blade" and RunState.has_aspect("blade_swift_edge")) else 1.0
+	var rate: float = float(wcfg.get("fire_rate", 4.0)) * RunState.fire_rate_mult * (1.15 if _dash_boost_left > 0.0 else 1.0) * wand_od * blade_swift
 	if _shoot_cd > 0.0:
 		return
 	_shoot_cd = 1.0 / maxf(0.5, rate)
@@ -438,12 +441,19 @@ func _try_shoot(aim: Vector2) -> void:
 			position.y = clampf(position.y, move_bounds.position.y, move_bounds.end.y)
 		var dmg_mult := 1.40 if is_finisher else (1.12 if step == 1 else 1.0)
 		var dmg_val: int = roundi(float(RunState.light_damage()) * dmg_mult)
-		var reach_mult := (1.12 if RunState.has_relic("dewdrop") else 1.0) * (1.20 if RunState.has_resonance("gold", 4) else 1.0)
+		var mark_proc := false
+		if _iai_mark_left > 0.0:
+			_iai_mark_left = 0.0
+			mark_proc = true
+			dmg_val = roundi(float(dmg_val) * 1.45 * 1.75)
+		if RunState.has_aspect("blade_swift_edge"):
+			_skill_cd = maxf(0.0, _skill_cd - 0.15)
+		var reach_mult := (1.12 if RunState.has_relic("dewdrop") else 1.0) * (1.20 if RunState.has_resonance("gold", 4) else 1.0) * (1.18 if RunState.has_aspect("blade_swift_edge") else 1.0)
 		var reach_val := (152.0 if is_finisher else 132.0) * reach_mult
 		var arc_val := 1.65 if is_finisher else 1.38
 		var knock_val := 3.6 if is_finisher else 2.2
 		var stun_val := 0.42 if is_finisher else 0.25
-		var fx_col := Color(0.98, 0.84, 0.38) if is_finisher else b_col
+		var fx_col := Color(1.0, 0.90, 0.32) if mark_proc else (Color(0.98, 0.84, 0.38) if is_finisher else b_col)
 		_spawn_weapon_sweep(aim, reach_val, arc_val, dmg_val, knock_val, stun_val, fx_col, true, is_finisher)
 		var wave_cnt: int = (1 if RunState.has_aspect("blade_all_crescent") else 0) + RunState.extra_projectiles + (1 if (is_finisher and RunState.has_resonance("gold", 4)) else 0)
 		for wi in wave_cnt:
@@ -453,7 +463,10 @@ func _try_shoot(aim: Vector2) -> void:
 			bwave.direction = w_dir
 			bwave.speed = 600.0 * (1.12 if RunState.has_relic("dewdrop") else 1.0)
 			bwave.damage = maxi(6, roundi(float(dmg_val) * 0.55))
-			bwave.pierce_left = 2
+			var is_crescent_stance := (RunState.blade_stance == "crescent_edge")
+			bwave.pierce_left = 3 if is_crescent_stance else 2
+			if is_crescent_stance:
+				bwave.speed *= 1.20
 			bwave.knockback_mult = 1.2
 			bwave.can_split = RunState.has_relic("gold_prism")
 			bwave.applies_void = RunState.has_relic("void_spores")
@@ -463,6 +476,23 @@ func _try_shoot(aim: Vector2) -> void:
 			bwave.bounds = move_bounds
 			bwave.global_position = global_position + hand_offset + w_dir * 22.0
 			get_tree().current_scene.add_child(bwave)
+		if is_finisher and RunState.has_aspect("blade_cross_wave"):
+			for side_ang in [-0.49, 0.49]:
+				var c_dir := aim.rotated(side_ang)
+				var cwave := PROJECTILE.instantiate()
+				cwave.direction = c_dir
+				cwave.speed = 610.0 * (1.12 if RunState.has_relic("dewdrop") else 1.0) * (1.20 if RunState.blade_stance == "crescent_edge" else 1.0)
+				cwave.damage = maxi(6, roundi(float(dmg_val) * 0.65))
+				cwave.pierce_left = 3 if RunState.blade_stance == "crescent_edge" else 2
+				cwave.knockback_mult = 1.2
+				cwave.can_split = RunState.has_relic("gold_prism")
+				cwave.applies_void = RunState.has_relic("void_spores")
+				cwave.bullet_color = fx_col
+				cwave.bullet_radius = 9.0
+				cwave.is_crescent = true
+				cwave.bounds = move_bounds
+				cwave.global_position = global_position + hand_offset + c_dir * 22.0
+				get_tree().current_scene.add_child(cwave)
 		shots_fired += 1
 		Sfx.play("slash_heavy" if is_finisher else "slash_light", -4.0 if is_finisher else -6.0)
 		fired.emit(1)
@@ -688,7 +718,7 @@ func _spawn_weapon_sweep(aim: Vector2, reach: float, half_arc: float, dmg: int, 
 	get_tree().current_scene.add_child(sw)
 
 
-func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int, knock: float, col: Color, clear_bullets: bool) -> void:
+func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int, knock: float, col: Color, clear_bullets: bool) -> int:
 	var origin := hurt_center()
 	var fx := MeleeSlashFX.new()
 	fx.position = origin
@@ -755,6 +785,7 @@ func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int,
 				if ang_diff <= half_arc:
 					bn.queue_free()
 
+	return hit_count
 
 func _spawn_muzzle_flash(pos: Vector2, col: Color, sc: float) -> void:
 	var mf := MuzzleFlashFX.new()
@@ -917,15 +948,15 @@ func take_hit(amount: int) -> bool:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as Texture2D
+		if res:
+			return res
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img:
 			return ImageTexture.create_from_image(img)
-	if ResourceLoader.exists(res_path):
-		var res := load(res_path) as Texture2D
-		if res:
-			return res
 	return null
 
 
@@ -1066,8 +1097,16 @@ class WaterBubble extends Node2D:
 		get_tree().current_scene.add_child(fx)
 		queue_free()
 
+	static var _bubble_tex: Texture2D = null
+
 	func _draw() -> void:
 		var pulse := 1.0 + sin(_life * 14.0) * 0.08
+		if _bubble_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_water_bubble.png"):
+			_bubble_tex = load("res://assets/smoke/vfx/vfx_water_bubble.png") as Texture2D
+		if _bubble_tex:
+			var sz := 50.0 * pulse
+			draw_texture_rect(_bubble_tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(1.0, 1.0, 1.0, 0.92))
+			return
 		draw_circle(Vector2.ZERO, 22.0 * pulse, Color(0.40, 0.90, 0.96, 0.22))
 		draw_arc(Vector2.ZERO, 20.0 * pulse, 0.0, TAU, 28, Color(0.68, 0.98, 1.0, 0.72), 2.2)
 
@@ -1307,7 +1346,12 @@ class MeleeWeaponSweep extends Node2D:
 
 func _trigger_iai_apex_slash(aim: Vector2) -> void:
 	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
-	_perform_melee_slash(aim, 190.0, 2.5, roundi(float(RunState.light_damage()) * 0.75), 2.8, Color(0.55, 1.0, 0.88), true)
+	var iai_hits := _perform_melee_slash(aim, 190.0, 2.5, roundi(float(RunState.light_damage()) * 0.75), 2.8, Color(0.55, 1.0, 0.88), true)
+	if RunState.blade_stance == "iai_sheath" and iai_hits > 0:
+		var refund_ratio := minf(0.36, 0.12 * float(iai_hits))
+		_skill_cd = maxf(0.0, _skill_cd - RunState.skill_cooldown() * refund_ratio)
+	if iai_hits > 0 and RunState.has_aspect("blade_iai_mark"):
+		_iai_mark_left = 3.0
 	_spawn_weapon_sweep(aim, 180.0, 2.0, roundi(float(RunState.light_damage()) * 0.50), 2.2, 0.40, Color(0.62, 1.0, 0.90), true, true)
 	var wave := PROJECTILE.instantiate()
 	wave.direction = aim
@@ -1392,8 +1436,19 @@ class IaiFlashLineFX extends Node2D:
 			return
 		queue_redraw()
 
+	static var _slash_tex: Texture2D = null
+
 	func _draw() -> void:
 		var a := pow(1.0 - _age / _dur, 1.4)
-		draw_line(p0, p1, Color(0.35, 0.96, 0.86, 0.45 * a), 16.0 * a, true)
-		draw_line(p0, p1, Color(0.92, 1.0, 0.98, 0.95 * a), 4.5 * a, true)
+		if _slash_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_iai_slash.png"):
+			_slash_tex = load("res://assets/smoke/vfx/vfx_iai_slash.png") as Texture2D
+		if _slash_tex:
+			var mid := (p0 + p1) * 0.5
+			var v := p1 - p0
+			var length := maxf(180.0, v.length() * 1.25)
+			var h := clampf(length * 0.34, 84.0, 180.0)
+			draw_set_transform(mid, v.angle(), Vector2.ONE)
+			draw_texture_rect(_slash_tex, Rect2(-length * 0.5, -h * 0.5, length, h), false, Color(1.0, 1.0, 1.0, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_line(p0, p1, Color(0.94, 1.0, 0.98, 0.90 * a), 4.0 * a, true)
 

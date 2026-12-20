@@ -16,6 +16,19 @@ var sfx_vol := 0.80
 var unlocked_relics: Array[String] = []
 var unlocked_enemies: Array[String] = []
 var seen_comics: Array[String] = []
+# 孢子商人（仅对下一次出征生效，出发前可原价退回）
+var merchant_relic := ""
+var merchant_supplies: Array[String] = []
+var merchant_intel := false
+var merchant_stock: Array[String] = []
+var merchant_paid: Dictionary = {}
+# 森海回响石龛 · 挑战誓约
+var shrine_oaths: Dictionary = {}
+var max_oath_clear := 0
+# 森海太刀出发前形态（苍月 / 影鞘 / 裂月）
+var blade_stance := "default"
+# 跨场景临时标记（不落盘）：从结算页直达指定幕数追忆漫画
+var pending_comic_act := ""
 
 
 static func save_dir() -> String:
@@ -62,6 +75,22 @@ func load_save() -> void:
 	seen_comics.clear()
 	for c in d.get("seen_comics", []):
 		seen_comics.append(str(c))
+	merchant_relic = str(d.get("merchant_relic", ""))
+	merchant_supplies.clear()
+	for s in d.get("merchant_supplies", []):
+		merchant_supplies.append(str(s))
+	merchant_intel = bool(d.get("merchant_intel", false))
+	merchant_stock.clear()
+	for st in d.get("merchant_stock", []):
+		merchant_stock.append(str(st))
+	var mp: Variant = d.get("merchant_paid", {})
+	merchant_paid = mp.duplicate() if typeof(mp) == TYPE_DICTIONARY else {}
+	var so: Variant = d.get("shrine_oaths", {})
+	shrine_oaths = so.duplicate() if typeof(so) == TYPE_DICTIONARY else {}
+	max_oath_clear = maxi(0, int(d.get("max_oath_clear", 0)))
+	blade_stance = str(d.get("blade_stance", "default"))
+	if not (blade_stance in ["default", "iai_sheath", "crescent_edge"]):
+		blade_stance = "default"
 	save_changed.emit()
 
 
@@ -79,6 +108,14 @@ func write_save() -> void:
 		"unlocked_relics": unlocked_relics,
 		"unlocked_enemies": unlocked_enemies,
 		"seen_comics": seen_comics,
+		"merchant_relic": merchant_relic,
+		"merchant_supplies": merchant_supplies,
+		"merchant_intel": merchant_intel,
+		"merchant_stock": merchant_stock,
+		"merchant_paid": merchant_paid,
+		"shrine_oaths": shrine_oaths,
+		"max_oath_clear": max_oath_clear,
+		"blade_stance": blade_stance,
 	}
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file:
@@ -170,3 +207,234 @@ func mark_comic_seen(cid: String) -> void:
 	seen_comics.append(cid)
 	write_save()
 	save_changed.emit()
+
+
+const MERCHANT_BASE_RELICS := [
+	"dewdrop", "twin_leaf", "gold_prism", "dandelion",
+	"bellflower", "aqua_bubble", "bark", "fluorite",
+	"thorn_briar", "void_spores", "void_echo", "void_siphon",
+]
+const MERCHANT_RELIC_COST := 140
+const MERCHANT_REROLL_COST := 15
+const MERCHANT_INTEL_COST := 300
+const MERCHANT_SUPPLY_COSTS := {
+	"potion": 40,
+	"spores": 45,
+	"reroll": 55,
+	"shield": 40,
+}
+
+
+func merchant_discount() -> float:
+	return 0.85 if light_lv >= 4 else 1.0
+
+
+func merchant_price(base_cost: int) -> int:
+	return maxi(1, int(round(float(base_cost) * merchant_discount())))
+
+
+func ensure_merchant_stock(force_reroll: bool = false) -> void:
+	if not force_reroll and not merchant_stock.is_empty():
+		return
+	var pool: Array[String] = []
+	for rid in unlocked_relics:
+		if MERCHANT_BASE_RELICS.has(rid):
+			pool.append(rid)
+	# 若存档尚未解锁任何基础遗物，保底从全基础池随机展示，避免货架空白
+	if pool.is_empty():
+		for rid in MERCHANT_BASE_RELICS:
+			pool.append(rid)
+	pool.shuffle()
+	merchant_stock.clear()
+	for i in mini(3, pool.size()):
+		merchant_stock.append(pool[i])
+	write_save()
+
+
+func reroll_merchant_stock() -> bool:
+	var cost := merchant_price(MERCHANT_REROLL_COST)
+	if spores_bank < cost:
+		return false
+	spores_bank -= cost
+	ensure_merchant_stock(true)
+	save_changed.emit()
+	return true
+
+
+func toggle_merchant_relic(rid: String) -> bool:
+	if merchant_relic == rid:
+		var refund := int(merchant_paid.get("relic", merchant_price(MERCHANT_RELIC_COST)))
+		spores_bank += refund
+		merchant_relic = ""
+		merchant_paid.erase("relic")
+		write_save()
+		save_changed.emit()
+		return true
+	var cost := merchant_price(MERCHANT_RELIC_COST)
+	var old_refund := 0
+	if not merchant_relic.is_empty():
+		old_refund = int(merchant_paid.get("relic", cost))
+	if spores_bank + old_refund < cost:
+		return false
+	spores_bank = spores_bank + old_refund - cost
+	merchant_relic = rid
+	merchant_paid["relic"] = cost
+	write_save()
+	save_changed.emit()
+	return true
+
+
+func toggle_merchant_supply(sid: String) -> bool:
+	if not MERCHANT_SUPPLY_COSTS.has(sid):
+		return false
+	var pkey := "sup_" + sid
+	if merchant_supplies.has(sid):
+		var refund := int(merchant_paid.get(pkey, merchant_price(int(MERCHANT_SUPPLY_COSTS[sid]))))
+		spores_bank += refund
+		merchant_supplies.erase(sid)
+		merchant_paid.erase(pkey)
+		write_save()
+		save_changed.emit()
+		return true
+	if merchant_supplies.size() >= 2:
+		return false
+	var cost := merchant_price(int(MERCHANT_SUPPLY_COSTS[sid]))
+	if spores_bank < cost:
+		return false
+	spores_bank -= cost
+	merchant_supplies.append(sid)
+	merchant_paid[pkey] = cost
+	write_save()
+	save_changed.emit()
+	return true
+
+
+func toggle_merchant_intel() -> bool:
+	if merchant_intel:
+		var refund := int(merchant_paid.get("intel", merchant_price(MERCHANT_INTEL_COST)))
+		spores_bank += refund
+		merchant_intel = false
+		merchant_paid.erase("intel")
+		write_save()
+		save_changed.emit()
+		return true
+	var cost := merchant_price(MERCHANT_INTEL_COST)
+	if spores_bank < cost:
+		return false
+	spores_bank -= cost
+	merchant_intel = true
+	merchant_paid["intel"] = cost
+	write_save()
+	save_changed.emit()
+	return true
+
+
+func has_merchant_loadout() -> bool:
+	return not merchant_relic.is_empty() or not merchant_supplies.is_empty() or merchant_intel
+
+
+func consume_merchant_loadout() -> void:
+	merchant_relic = ""
+	merchant_supplies.clear()
+	merchant_intel = false
+	merchant_paid.clear()
+	ensure_merchant_stock(true)
+	save_changed.emit()
+
+
+const OATH_DEFS := [
+	{
+		"id": "oath_hp",
+		"name": "荆棘之潮",
+		"max_lv": 2,
+		"desc": ["常规", "敌人生命 +20%", "敌人生命 +40%"],
+		"spore_bonus": [0.0, 0.15, 0.35],
+	},
+	{
+		"id": "oath_spd",
+		"name": "疾影追猎",
+		"max_lv": 2,
+		"desc": ["常规", "敌人移速 +15%", "敌人移速 +30%"],
+		"spore_bonus": [0.0, 0.15, 0.30],
+	},
+	{
+		"id": "oath_no_potion",
+		"name": "孤影无露",
+		"max_lv": 1,
+		"desc": ["常规", "开局无药水且跨层不自动补药"],
+		"spore_bonus": [0.0, 0.25],
+	},
+	{
+		"id": "oath_price",
+		"name": "枯竭商路",
+		"max_lv": 1,
+		"desc": ["常规", "局内商人商品价格 +30%"],
+		"spore_bonus": [0.0, 0.20],
+	},
+	{
+		"id": "oath_boss",
+		"name": "深渊低语",
+		"max_lv": 1,
+		"desc": ["常规", "各层守卫生命额外 +25%"],
+		"spore_bonus": [0.0, 0.30],
+	},
+]
+
+
+func get_oath_lv(oid: String) -> int:
+	return maxi(0, int(shrine_oaths.get(oid, 0)))
+
+
+func cycle_oath(oid: String) -> void:
+	for od in OATH_DEFS:
+		if str(od["id"]) == oid:
+			var ml := int(od["max_lv"])
+			var cur := get_oath_lv(oid)
+			var nxt := (cur + 1) % (ml + 1)
+			if nxt == 0:
+				shrine_oaths.erase(oid)
+			else:
+				shrine_oaths[oid] = nxt
+			write_save()
+			save_changed.emit()
+			return
+
+
+func clear_oaths() -> void:
+	if shrine_oaths.is_empty():
+		return
+	shrine_oaths.clear()
+	write_save()
+	save_changed.emit()
+
+
+func total_oath_level() -> int:
+	var total := 0
+	for od in OATH_DEFS:
+		total += get_oath_lv(str(od["id"]))
+	return total
+
+
+func oath_spore_mult() -> float:
+	var bonus := 0.0
+	for od in OATH_DEFS:
+		var lv := mini(get_oath_lv(str(od["id"])), int(od["max_lv"]))
+		bonus += float(od["spore_bonus"][lv])
+	return 1.0 + bonus
+
+
+func record_oath_clear(lv: int) -> void:
+	if lv > max_oath_clear:
+		max_oath_clear = lv
+		write_save()
+		save_changed.emit()
+
+
+func cycle_blade_stance() -> String:
+	var order := ["default", "iai_sheath", "crescent_edge"]
+	var idx := order.find(blade_stance)
+	blade_stance = order[(idx + 1) % order.size()]
+	RunState.blade_stance = blade_stance
+	write_save()
+	save_changed.emit()
+	return blade_stance

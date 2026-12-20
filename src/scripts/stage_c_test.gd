@@ -30,6 +30,13 @@ const LOG_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_log.png
 const CRYSTAL_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/prop_sanctum_crystal.png"
 const ARCH_SANCTUM_TEX := "res://assets/smoke/layer3_sanctum/door_sanctum_arch.png"
 const EVENT_CABIN_TEAPOT_TEX := "res://assets/smoke/events/event_cabin_teapot.png"
+const EVENT_FADED_WATCH_TEX := "res://assets/smoke/events/event_faded_watch.png"
+const EVENT_STONE_STELE_TEX := "res://assets/smoke/events/event_stone_stele.png"
+const EVENT_DEEP_RIFT_TEX := "res://assets/smoke/events/event_deep_rift.png"
+const EVENT_FIREFLY_JAR_TEX := "res://assets/smoke/events/event_firefly_jar.png"
+const EVENT_BROKEN_ORGAN_TEX := "res://assets/smoke/events/event_broken_organ.png"
+const EVENT_MIST_CAT_TEX := "res://assets/smoke/events/event_mist_cat.png"
+const EVENT_BURNT_NOTES_TEX := "res://assets/smoke/events/event_burnt_notes.png"
 
 const HERO_SCENE := preload("res://scenes/hero.tscn")
 const ENEMY_SCRIPT := preload("res://scripts/enemy.gd")
@@ -83,6 +90,8 @@ var _layer_pool := "forgotten_road"
 var _floor_num := 1
 var _depth := 1
 var _boss_name := "第 1 层守卫 · 古树石傀儡"
+var _dark_core_spawned := false
+var _true_end_cleared := false
 var _layout := 0
 var _room_type := "start"
 var _room_cleared := false
@@ -150,6 +159,8 @@ var _res_banner_left := 0.0
 var _end_stats_lbl: Label
 var _end_build_lbl: Label
 var _end_panel: Control
+var _end_comic_btn: Button
+var _end_comic_act := ""
 var _relic_modal: Control
 var _event_modal: Control
 var _event_title: Label
@@ -170,6 +181,8 @@ var _relic_picker_mode := "relic"
 
 func _ready() -> void:
 	RunState.reset_run()
+	RunState.apply_merchant_loadout()
+	RunState.apply_shrine_oaths()
 	RunRNG.begin_run(int(Time.get_unix_time_from_system()) & 0x7FFFFFFF)
 	InputRouter.testing = false
 	_layer_pool = "forgotten_road" if RunRNG.rng.randf() < 0.6 else "mist_shoals"
@@ -548,6 +561,18 @@ func _build_hud() -> void:
 	UiTheme.style_button(retry_btn, "gold")
 	retry_btn.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	_end_panel.add_child(retry_btn)
+
+	_end_comic_btn = Button.new()
+	_end_comic_btn.position = Vector2(490, 566)
+	_end_comic_btn.size = Vector2(300, 44)
+	_end_comic_btn.visible = false
+	UiTheme.style_button(_end_comic_btn, "amber")
+	_end_comic_btn.pressed.connect(func() -> void:
+		if _end_comic_act != "":
+			SaveState.pending_comic_act = _end_comic_act
+		get_tree().change_scene_to_file("res://scenes/hub.tscn")
+	)
+	_end_panel.add_child(_end_comic_btn)
 
 	var hint := _make_label(hud, Vector2(24, 688), 15, Color(0.561, 0.702, 0.788, 0.9))
 	hint.text = "WASD 移动 · 鼠标瞄准 · 左键连射 · 右键/Q 专属技 · 空格冲刺 · E 晨露瓶 · R 重开 · ESC 菜单"
@@ -1581,13 +1606,23 @@ func _open_forge_picker() -> void:
 	_relic_modal.visible = true
 
 
+func _merchant_intel_pool() -> Array[String]:
+	var out: Array[String] = []
+	if _floor_num != 1 or not RunState.merchant_intel_active:
+		return out
+	for key in RelicDB.RELICS.keys():
+		if not SaveState.unlocked_relics.has(str(key)):
+			out.append(str(key))
+	return out
+
+
 func _open_relic_picker() -> void:
 	_choosing_relic = true
 	_picking_aspect = false
 	_hero.input_locked = true
 	var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
 	_relic_picker_mode = "relic"
-	_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos)
+	_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos, _merchant_intel_pool(), _floor_num)
 	if _modal_title:
 		_modal_title.text = "森林遗物三选一（点击或按 1 / 2 / 3 选择）"
 	_populate_relic_cards()
@@ -1605,29 +1640,40 @@ func _populate_relic_cards() -> void:
 			var info: Dictionary = RelicDB.get_item(rid)
 			btn.visible = true
 			var is_duo := bool(info.get("is_duo", false))
+			var rinfo := RelicDB.get_rarity_info(info)
+			var rname := str(rinfo.get("name", "普通"))
+			var rcol: Color = rinfo.get("color", Color(0.78, 0.84, 0.88))
+			var rkey := str(info.get("rarity", "duo" if is_duo else "common"))
 			var cframe := btn.get_node_or_null("CardFrame") as TextureRect
 			if cframe:
-				cframe.modulate = Color(1.08, 1.02, 0.90) if is_duo else Color(1.0, 1.0, 1.0)
+				if is_duo:
+					cframe.modulate = Color(1.10, 1.02, 0.86)
+				elif rkey == "epic":
+					cframe.modulate = Color(1.04, 0.94, 1.12)
+				elif rkey == "rare":
+					cframe.modulate = Color(0.92, 1.02, 1.10)
+				else:
+					cframe.modulate = Color(1.0, 1.0, 1.0)
 			var fcol := Color(0.961, 0.753, 0.396) if is_duo else Color(0.498, 0.890, 0.878)
 			if not is_duo and RelicDB.FACTIONS.has(info.get("faction", "")):
 				fcol = RelicDB.FACTIONS[info["faction"]]["color"]
 			var hband := btn.get_node_or_null("HeaderBand") as ColorRect
 			if hband:
-				hband.color = Color(fcol.r, fcol.g, fcol.b, 0.16)
+				hband.color = Color(rcol.r, rcol.g, rcol.b, 0.20 if rkey != "common" else 0.14)
 			var altar := btn.get_node_or_null("AltarRing") as AltarRingVisual
 			if altar:
 				altar.set_ring_color(fcol)
 			var corn := btn.get_node_or_null("CardOrn") as UiTheme.OrnamentFrame
 			if corn:
-				corn.accent_color = Color(fcol.r, fcol.g, fcol.b, 0.86)
+				corn.accent_color = Color(rcol.r, rcol.g, rcol.b, 0.92)
 				corn.queue_redraw()
 			var tag_lbl := btn.get_node("TagLbl") as Label
 			var ico_rect := btn.get_node("IconRect") as TextureRect
 			var name_lbl := btn.get_node("NameLbl") as Label
 			var desc_lbl := btn.get_node("DescLbl") as Label
 			if tag_lbl:
-				tag_lbl.text = ("★ 双修融合 · " if is_duo else "◆ ") + str(info["tag"])
-				tag_lbl.add_theme_color_override("font_color", fcol)
+				tag_lbl.text = ("★ [%s] " % rname if is_duo else "[%s] " % rname) + str(info["tag"])
+				tag_lbl.add_theme_color_override("font_color", rcol)
 			if ico_rect:
 				ico_rect.texture = RelicDB.load_icon(info["icon"])
 			if name_lbl:
@@ -1668,22 +1714,32 @@ func _open_shop_modal() -> void:
 	_event_title.visible = true
 	_hero.input_locked = true
 	_shop_offers.clear()
-	var candidates: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
+	var candidates: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng, "", [], [], _floor_num)
 	var rid: String = ""
 	for cand in candidates:
 		if not RunState.has_relic(cand):
 			rid = cand
 			break
-	var c12 := maxi(1, roundi(12.0 * RunState.shop_discount))
-	var c10 := maxi(1, roundi(10.0 * RunState.shop_discount))
-	var c6 := maxi(1, roundi(6.0 * RunState.shop_discount))
+	var c_atk := maxi(1, roundi(18.0 * RunState.shop_discount))
+	var c_shield := maxi(1, roundi(12.0 * RunState.shop_discount))
+	var c_hp := maxi(1, roundi(16.0 * RunState.shop_discount))
 	if rid != "":
 		var info := RelicDB.get_item(rid)
-		_shop_offers.append({"kind": "relic", "id": rid, "cost": c12, "bought": false, "text": "遗物：%s\n%s\n\n价格：%d 孢子" % [info["name"], info["desc"], c12]})
+		var rkey := str(info.get("rarity", "duo" if bool(info.get("is_duo", false)) else "common"))
+		var rname := str(RelicDB.get_rarity_info(info).get("name", "普通"))
+		var base_price := 22.0
+		if rkey == "rare":
+			base_price = 32.0
+		elif rkey == "epic":
+			base_price = 45.0
+		elif rkey == "duo":
+			base_price = 50.0
+		var c_relic := maxi(1, roundi(base_price * RunState.shop_discount))
+		_shop_offers.append({"kind": "relic", "id": rid, "cost": c_relic, "bought": false, "text": "[%s] %s\n%s\n\n价格：%d 孢子" % [rname, info["name"], info["desc"], c_relic]})
 	else:
-		_shop_offers.append({"kind": "atk", "id": "", "cost": c10, "bought": false, "text": "精炼晶石\n普攻伤害 +2\n\n价格：%d 孢子" % c10})
-	_shop_offers.append({"kind": "shield", "id": "", "cost": c6, "bought": false, "text": "晨露补给\n+1 护盾 并补满药瓶\n\n价格：%d 孢子" % c6})
-	_shop_offers.append({"kind": "hp", "id": "", "cost": c10, "bought": false, "text": "森海生命果\n生命上限 +1 并回 2 血\n\n价格：%d 孢子" % c10})
+		_shop_offers.append({"kind": "atk", "id": "", "cost": c_atk, "bought": false, "text": "精炼晶石\n普攻伤害 +2\n\n价格：%d 孢子" % c_atk})
+	_shop_offers.append({"kind": "shield", "id": "", "cost": c_shield, "bought": false, "text": "晨露补给\n+1 护盾 并补满药瓶\n\n价格：%d 孢子" % c_shield})
+	_shop_offers.append({"kind": "hp", "id": "", "cost": c_hp, "bought": false, "text": "森海生命果\n生命上限 +1 并回 2 血\n\n价格：%d 孢子" % c_hp})
 	_refresh_shop_modal()
 	_event_modal.visible = true
 
@@ -1756,13 +1812,7 @@ func _on_event_btn(idx: int) -> void:
 				RunState.health = maxi(1, RunState.health - 1)
 				RunState.health_changed.emit(RunState.health, RunState.max_health)
 				RunState.add_spores(6)
-				var cands: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
-				for cand in cands:
-					if not RunState.has_relic(cand):
-						var newly := RunState.add_relic(cand)
-						if not newly.is_empty():
-							_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly))
-						break
+				_grant_random_event_relic()
 				Sfx.play("relic", -8.0)
 				_show_toast("怀表指针倒转了一格……获得了未知遗物！")
 			elif idx == 1:
@@ -1785,6 +1835,19 @@ func _on_event_btn(idx: int) -> void:
 				RunState.add_potion(1)
 				Sfx.play("heal", -8.0)
 				_show_toast("静心祈愿：回复生命并补满药瓶。")
+		elif _story_idx == 2:
+			if idx == 0 and RunState.max_health > 2:
+				RunState.max_health = maxi(2, RunState.max_health - 1)
+				RunState.health = mini(RunState.health, RunState.max_health)
+				RunState.health_changed.emit(RunState.health, RunState.max_health)
+				RunState.add_spores(12)
+				_grant_random_event_relic()
+				Sfx.play("relic", -8.0)
+				_show_toast("裂隙回响：以血脉换取了遗物与 12 孢子！")
+			elif idx == 1:
+				RunState.grant_shield(2)
+				Sfx.play("heal", -8.0)
+				_show_toast("微光凝成双层护盾！")
 		elif _story_idx == 3:
 			if idx == 0:
 				RunState.grant_shield(1)
@@ -1798,26 +1861,91 @@ func _on_event_btn(idx: int) -> void:
 				RunState.heal(2)
 				Sfx.play("heal", -8.0)
 				_show_toast("茶香散去疲惫，回复 2 点生命。")
-		else:
-			if idx == 0 and RunState.max_health > 2:
-				RunState.max_health = maxi(2, RunState.max_health - 1)
-				RunState.health = mini(RunState.health, RunState.max_health)
-				RunState.health_changed.emit(RunState.health, RunState.max_health)
-				RunState.add_spores(12)
-				var cands2: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
-				for cand2 in cands2:
-					if not RunState.has_relic(cand2):
-						var newly2 := RunState.add_relic(cand2)
-						if not newly2.is_empty():
-							_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly2))
-						break
+		elif _story_idx == 4:
+			if idx == 0:
+				RunState.grant_shield(2)
+				RunState.move_speed_mult *= 1.06
+				RunState.build_changed.emit()
+				Sfx.play("heal", -8.0)
+				_show_toast("萤火萦绕周身：获得 2 点护盾与 6% 移速。")
+			elif idx == 1:
+				RunState.add_spores(36)
+				Sfx.play("spore", -6.0)
+				_show_toast("收拢罐底凝结的萤晶，获得 36 孢子。")
+			else:
+				RunState.heal(2)
+				RunState.add_potion(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("暖光抚平旧伤，回复 2 点生命并补满药瓶。")
+		elif _story_idx == 5:
+			if idx == 0 and RunState.spores >= 12:
+				RunState.spores -= 12
+				RunState.spores_changed.emit(RunState.spores)
+				RunState.light_damage_bonus += 2
+				RunState.move_speed_mult *= 1.06
+				RunState.build_changed.emit()
 				Sfx.play("relic", -8.0)
-				_show_toast("裂隙回响：以血脉换取了遗物与 12 孢子！")
+				_show_toast("琴音重续：普攻 +2，移速 +6%！")
+			elif idx == 1:
+				RunState.add_spores(32)
+				RunState.grant_shield(1)
+				Sfx.play("spore", -6.0)
+				_show_toast("拾起琴箱暗格中的孢子与护符，获得 32 孢子与 1 护盾。")
+			else:
+				RunState.add_max_health(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("古圣殿余音洗礼：生命上限 +1！")
+		elif _story_idx == 6:
+			if idx == 0 and RunState.potions >= 1:
+				RunState.potions = maxi(0, RunState.potions - 1)
+				RunState.potions_changed.emit(RunState.potions)
+				RunState.add_spores(18)
+				_grant_random_event_relic()
+				Sfx.play("relic", -8.0)
+				_show_toast("猫妖舔净晨露，叼来一件遗物与 18 孢子！")
 			elif idx == 1:
 				RunState.grant_shield(2)
+				RunState.add_spores(15)
 				Sfx.play("heal", -8.0)
-				_show_toast("微光凝成双层护盾！")
+				_show_toast("猫妖甩尾留下一缕护光：+2 护盾，+15 孢子。")
+			elif idx == 2 and RunState.spores >= 18:
+				RunState.spores -= 18
+				RunState.spores_changed.emit(RunState.spores)
+				RunState.add_max_health(1)
+				RunState.heal(1)
+				Sfx.play("heal", -8.0)
+				_show_toast("换来一枚温润猫眼石：生命上限 +1 并回复 1 点生命。")
+		elif _story_idx == 7:
+			if idx == 0 and RunState.health > 1:
+				RunState.health = maxi(1, RunState.health - 1)
+				RunState.health_changed.emit(RunState.health, RunState.max_health)
+				RunState.light_damage_bonus += 2
+				RunState.add_spores(24)
+				RunState.grant_shield(1)
+				RunState.build_changed.emit()
+				Sfx.play("relic", -8.0)
+				_show_toast("读懂窃火手稿：普攻 +2，+24 孢子，+1 护盾！")
+			elif idx == 1:
+				RunState.heal(3)
+				Sfx.play("heal", -8.0)
+				_show_toast("合上灰烬中的往事，安心回复 3 点生命。")
+			elif idx == 2 and RunState.spores >= 22:
+				RunState.spores -= 22
+				RunState.spores_changed.emit(RunState.spores)
+				_grant_random_event_relic()
+				Sfx.play("relic", -8.0)
+				_show_toast("重燃残页法阵，从中凝出 1 件未知遗物！")
 		_close_event_modal()
+
+
+func _grant_random_event_relic() -> void:
+	var cands: Array[String] = RelicDB.pick_three(RunState.relics, RunRNG.rng)
+	for cand in cands:
+		if not RunState.has_relic(cand):
+			var newly := RunState.add_relic(cand)
+			if not newly.is_empty():
+				_show_res_banner("★ 激活共鸣：%s" % " ｜ ".join(newly))
+			break
 
 
 func _open_story_event_modal() -> void:
@@ -1832,20 +1960,12 @@ func _open_story_event_modal() -> void:
 		_vn_panel.visible = true
 	if _event_close_btn:
 		_event_close_btn.position = Vector2(540, 626)
-	_story_idx = RunRNG.rng.randi() % 4
+	_story_idx = RunRNG.rng.randi() % 8
 	for vb in _vn_btns:
 		vb.visible = true
 		vb.disabled = false
-	if _story_idx == 3:
-		_vn_art.texture = _load_tex(EVENT_CABIN_TEAPOT_TEX)
-		_vn_art_title.text = "奇遇 · 苔痕下的旧茶壶"
-		_vn_tag.text = "「 记忆残响 · 灯下旧物 」"
-		_vn_story.text = "苔藓缝隙里半埋着一只缺口的旧陶壶，壶底还刻着笨拙的小猫记号。你忽然想起某个雨夜，先生把温热茶杯推到你手边，风灯在窗前轻轻晃着琥珀光。"
-		_vn_btns[0].text = "握紧先生教过的暖手诀，定定神\n[ 效果：+1 护盾 ]"
-		_vn_btns[1].text = "撬开壶底藏着的备急晶石\n[ 效果：+28 孢子 ]"
-		_vn_btns[2].text = "在灯影旁歇一口气再赶路\n[ 效果：回复 2 点生命 ]"
-	elif _story_idx == 0:
-		_vn_art.texture = _load_tex(EVENT_CABIN_TEAPOT_TEX)
+	if _story_idx == 0:
+		_vn_art.texture = _load_tex(EVENT_FADED_WATCH_TEX)
 		_vn_art_title.text = "奇遇 · 褪色的怀表残响"
 		_vn_tag.text = "「 记忆残响 · 时间锚点 」"
 		_vn_story.text = "林间落叶下躺着半枚生锈的黄铜怀表，盖内刻着模糊的「Orin」字样。指针正逆向轻轻颤动，仿佛要把一段尘封的记忆拽回眼前。"
@@ -1854,7 +1974,7 @@ func _open_story_event_modal() -> void:
 		_vn_btns[1].text = "合上表盖继续前行\n[ 效果：+8 孢子，+1 护盾 ]"
 		_vn_btns[2].visible = false
 	elif _story_idx == 1:
-		_vn_art.texture = _load_tex(BG_SANCTUM_HORIZON_TEX if _floor_num >= 3 else BG_HORIZON_TEX)
+		_vn_art.texture = _load_tex(EVENT_STONE_STELE_TEX)
 		_vn_art_title.text = "奇遇 · 古树石龛碑文"
 		_vn_tag.text = "「 森海遗迹 · 往昔留言 」"
 		_vn_story.text = "残破石碑被藤蔓缠绕，上面刻着一行刚硬却温柔的字迹：「等她醒来时，别再忘了回家的路。」碑座旁还留着微弱的净化微光。"
@@ -1862,8 +1982,8 @@ func _open_story_event_modal() -> void:
 		_vn_btns[0].disabled = RunState.spores < 8
 		_vn_btns[1].text = "默念碑文后静心离去\n[ 效果：回复 2 生命并补满药瓶 ]"
 		_vn_btns[2].visible = false
-	else:
-		_vn_art.texture = _load_tex(BG_SWAMP_HORIZON_TEX)
+	elif _story_idx == 2:
+		_vn_art.texture = _load_tex(EVENT_DEEP_RIFT_TEX)
 		_vn_art_title.text = "奇遇 · 深海微光裂隙"
 		_vn_tag.text = "「 森海异象 · 孢子涡流 」"
 		_vn_story.text = "空气撕开了一道幽蓝色的窄缝，里面飘散着从未见过的纯净灵光与旧日回声。触碰它或许会付出代价，却也可能换来远超寻常的力量。"
@@ -1871,6 +1991,51 @@ func _open_story_event_modal() -> void:
 		_vn_btns[0].disabled = RunState.max_health <= 2
 		_vn_btns[1].text = "以武器封存裂隙余光\n[ 效果：+2 护盾 ]"
 		_vn_btns[2].visible = false
+	elif _story_idx == 3:
+		_vn_art.texture = _load_tex(EVENT_CABIN_TEAPOT_TEX)
+		_vn_art_title.text = "奇遇 · 苔痕下的旧茶壶"
+		_vn_tag.text = "「 记忆残响 · 灯下旧物 」"
+		_vn_story.text = "苔藓缝隙里半埋着一只缺口的旧陶壶，壶底还刻着笨拙的小猫记号。你忽然想起某个雨夜，先生把温热茶杯推到你手边，风灯在窗前轻轻晃着琥珀光。"
+		_vn_btns[0].text = "握紧先生教过的暖手诀，定定神\n[ 效果：+1 护盾 ]"
+		_vn_btns[1].text = "撬开壶底藏着的备急晶石\n[ 效果：+28 孢子 ]"
+		_vn_btns[2].text = "在灯影旁歇一口气再赶路\n[ 效果：回复 2 点生命 ]"
+	elif _story_idx == 4:
+		_vn_art.texture = _load_tex(EVENT_FIREFLY_JAR_TEX)
+		_vn_art_title.text = "奇遇 · 萤火标本罐"
+		_vn_tag.text = "「 记忆残响 · 童年收藏 」"
+		_vn_story.text = "腐朽树桩上静静立着一只系着麻绳的玻璃罐，数十点金色萤火还在瓶中打转。罐底压着褪色字条：「等下次停雨，就一起放回林子吧。」"
+		_vn_btns[0].text = "拔开木塞，让萤光为你引路\n[ 效果：+2 护盾，移速 +6% ]"
+		_vn_btns[1].text = "收拢罐底凝结的萤晶\n[ 效果：+36 孢子 ]"
+		_vn_btns[2].text = "借着暖光包扎旧伤\n[ 效果：回复 2 点生命并补满药瓶 ]"
+	elif _story_idx == 5:
+		_vn_art.texture = _load_tex(EVENT_BROKEN_ORGAN_TEX)
+		_vn_art_title.text = "奇遇 · 断弦的旧风琴"
+		_vn_tag.text = "「 森海遗迹 · 圣殿余音 」"
+		_vn_story.text = "荒废石廊的彩色窗光下，一座攀满青苔的旧风琴静静伫立。琴键缝隙里钻出了发光的蓝伞菇，轻风穿过残破风管，竟哼出半句熟悉的安眠调。"
+		_vn_btns[0].text = "以 12 枚孢子修补断管奏响旧曲\n[ 代价：-12 孢子 → 普攻 +2，移速 +6% ]"
+		_vn_btns[0].disabled = RunState.spores < 12
+		_vn_btns[1].text = "撬开琴箱暗格搜寻旧物\n[ 效果：+32 孢子，+1 护盾 ]"
+		_vn_btns[2].text = "靠在琴凳上聆听余音\n[ 效果：生命上限 +1 ]"
+	elif _story_idx == 6:
+		_vn_art.texture = _load_tex(EVENT_MIST_CAT_TEX)
+		_vn_art_title.text = "奇遇 · 雾中流浪猫妖"
+		_vn_tag.text = "「 森海异象 · 交易之契 」"
+		_vn_story.text = "薄雾散开一角，一只颈挂铜铃的三花猫妖端坐在石灯笼上，脚边搁着鼓鼓囊囊的旧布袋。它眯起金瞳晃了晃尾巴，似乎只肯与带够诚意的旅人做买卖。"
+		_vn_btns[0].text = "献出一瓶晨露药水交换布袋\n[ 代价：-1 药水 → 随机遗物 + 18 孢子 ]"
+		_vn_btns[0].disabled = RunState.potions < 1
+		_vn_btns[1].text = "挠挠下巴，讨一份临行祝福\n[ 效果：+2 护盾，+15 孢子 ]"
+		_vn_btns[2].text = "以 18 枚孢子换取猫眼石护身\n[ 代价：-18 孢子 → 生命上限 +1，回复 1 点生命 ]"
+		_vn_btns[2].disabled = RunState.spores < 18
+	else:
+		_vn_art.texture = _load_tex(EVENT_BURNT_NOTES_TEX)
+		_vn_art_title.text = "奇遇 · 烧焦的旧笔记本"
+		_vn_tag.text = "「 记忆残响 · 窃火真相 」"
+		_vn_story.text = "冰冷石台上摊着一册被暗火灼黑的笔记本，残余的羽毛笔尖仍在隐隐冒烟。模糊的星阵图旁写着一行仓促批注：「若初火终将熄灭，便用记忆作薪——」"
+		_vn_btns[0].text = "忍痛以指尖余温映出残字\n[ 代价：-1 当前生命 → 普攻 +2，+24 孢子，+1 护盾 ]"
+		_vn_btns[0].disabled = RunState.health <= 1
+		_vn_btns[1].text = "不再深究，静心阖上旧页\n[ 效果：回复 3 点生命 ]"
+		_vn_btns[2].text = "投入 22 枚孢子重燃残页法阵\n[ 代价：-22 孢子 → 1 件随机遗物 ]"
+		_vn_btns[2].disabled = RunState.spores < 22
 	_event_modal.visible = true
 
 
@@ -1973,6 +2138,12 @@ func _on_enemy_died(kind: String, is_boss: bool) -> void:
 			_show_toast("状态已略微恢复，前往右侧拱门深入下一层！")
 			_refresh_hud()
 		else:
+			# 二周目（持有【停走的黄铜怀表】）击败圣殿巨像后触发真结局 Boss「蚀心暗核」
+			if kind == "boss_sanctum" and SaveState.clears >= 1 and not _dark_core_spawned:
+				_spawn_dark_core_boss()
+				return
+			if kind == "dark_core":
+				_true_end_cleared = true
 			_finish_run(true)
 		return
 	if _alive <= 1 and not _pending_wave.is_empty() and not _ended:
@@ -2029,7 +2200,17 @@ func _finish_run(won: bool) -> void:
 	if not _settled:
 		_settled = true
 		SaveState.bank_run_spores(RunState.spores, won)
-	_banner.text = "★ 通关！荧光幽沼主宰已击败" if won else "✦ 微光耗尽… 本次探险结束"
+		if won and RunState.oath_level > 0:
+			SaveState.record_oath_clear(RunState.oath_level)
+	if won:
+		if _true_end_cleared:
+			_banner.text = "★ 真结局达成！蚀心暗核已斩碎 · 灯下重逢"
+		elif _floor_num >= 3:
+			_banner.text = "★ 一周目通关！枯荣圣殿巨像已击败 · 获得【停走的黄铜怀表】"
+		else:
+			_banner.text = "★ 通关！森海守卫已击败"
+	else:
+		_banner.text = "✦ 微光耗尽… 本次探险结束"
 	_banner.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if won else Color(0.95, 0.52, 0.56))
 
 	var sec := int(RunState.run_elapsed)
@@ -2066,6 +2247,18 @@ func _finish_run(won: bool) -> void:
 			("、".join(duo_names) if not duo_names.is_empty() else "无"),
 			("、".join(relic_names) if not relic_names.is_empty() else "无")
 		]
+	if _end_comic_btn:
+		if won and _true_end_cleared:
+			_end_comic_act = "act5"
+			_end_comic_btn.text = "▶ 观看真结局漫画 · 第 5 幕"
+			_end_comic_btn.visible = true
+		elif won and _floor_num >= 3:
+			_end_comic_act = "act4"
+			_end_comic_btn.text = "▶ 观看结局漫画 · 第 4 幕"
+			_end_comic_btn.visible = true
+		else:
+			_end_comic_act = ""
+			_end_comic_btn.visible = false
 	_end_panel.visible = true
 
 
@@ -2101,15 +2294,15 @@ func _setup_bgm(filename: String) -> void:
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res := load(res_path) as Texture2D
+		if res:
+			return res
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img:
 			return ImageTexture.create_from_image(img)
-	if ResourceLoader.exists(res_path):
-		var res := load(res_path) as Texture2D
-		if res:
-			return res
 	return null
 
 
@@ -2468,5 +2661,36 @@ func _on_reroll_pressed() -> void:
 		_pending_choices = RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng)
 	else:
 		var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
-		_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos)
+		_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos, _merchant_intel_pool(), _floor_num)
 	_populate_relic_cards()
+
+func _spawn_dark_core_boss() -> void:
+	_dark_core_spawned = true
+	_room_cleared = false
+	_alive = 1
+	if RunState.health < RunState.max_health:
+		RunState.heal(2)
+	RunState.grant_shield(1)
+	var e := Area2D.new()
+	e.set_script(ENEMY_SCRIPT)
+	e.setup("dark_core")
+	e.move_bounds = Rect2(95.0, 340.0, _room_w - 190.0, 480.0)
+	e.walk_clamp_fn = Callable(self, "_clamp_walkable")
+	e.position = Vector2(_room_w - 640.0, 580.0)
+	e.died.connect(_on_enemy_died)
+	_boss_name = "真结局隐藏关底 · 蚀心暗核"
+	_boss_bar_bg.visible = true
+	_boss_bar_fill.visible = true
+	_boss_bar_fill.size.x = 556.0
+	_boss_bar_fill.color = Color(0.76, 0.24, 0.96, 1.0)
+	_boss_phase_tick.visible = true
+	_boss_label.visible = true
+	_boss_label.text = "☠ %s  %d / %d" % [_boss_name, e.hp, e.max_hp]
+	e.boss_hp_changed.connect(_on_boss_hp_changed)
+	e.boss_phase_changed.connect(_on_boss_phase_changed)
+	e.summon_requested.connect(_on_boss_summon)
+	_world.add_child(e)
+	Sfx.play("enemy_die", -2.0)
+	_show_res_banner("✦ 【停走的黄铜怀表】指针倒转！真结局 Boss【蚀心暗核】破封现身！")
+	_show_toast("怀表共振已回复 2 生命与 1 护盾，直面寄生于树心的黑暗源头！")
+	_refresh_hud()

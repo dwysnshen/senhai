@@ -37,6 +37,12 @@ func bgm_db() -> float:
 	return linear_to_db(SaveState.bgm_vol) - 4.0
 
 
+func sfx_db() -> float:
+	if SaveState.sfx_vol <= 0.01:
+		return -80.0
+	return linear_to_db(SaveState.sfx_vol)
+
+
 func set_bgm_vol(v: float) -> void:
 	SaveState.set_volumes(v, SaveState.sfx_vol)
 	bgm_volume_changed.emit(bgm_db())

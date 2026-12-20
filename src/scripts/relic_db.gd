@@ -49,6 +49,24 @@ const WEAPONS := {
 	},
 }
 
+const BLADE_STANCES := {
+	"default": {
+		"name": "苍月",
+		"role": "均衡",
+		"desc": "原版森海太刀手感，攻守均衡",
+	},
+	"iai_sheath": {
+		"name": "影鞘",
+		"role": "居合核心",
+		"desc": "居合斩每命中 1 名敌人返还 12% 右键冷却（单次上限 36%）",
+	},
+	"crescent_edge": {
+		"name": "裂月",
+		"role": "剑气核心",
+		"desc": "太刀月牙剑气穿透 +1、速度/距离 +20%",
+	},
+}
+
 const FACTIONS := {
 	"gold": {"name": "辉光", "short": "金", "color": Color(0.96, 0.78, 0.30)},
 	"aqua": {"name": "灵泉", "short": "青", "color": Color(0.36, 0.88, 0.92)},
@@ -75,6 +93,13 @@ const RESONANCE_TIPS := {
 	},
 }
 
+const RARITIES := {
+	"common": {"name": "普通", "color": Color(0.78, 0.84, 0.88), "weight": 100},
+	"rare":   {"name": "稀有", "color": Color(0.43, 0.78, 1.00), "weight": 55},
+	"epic":   {"name": "史诗", "color": Color(0.78, 0.57, 1.00), "weight": 28},
+	"duo":    {"name": "双修", "color": Color(0.96, 0.77, 0.33), "weight": 0},
+}
+
 const RELICS := {
 	# ---- 辉光（金）：弹幕/暴击/分裂 ----
 	"dewdrop": {
@@ -83,6 +108,7 @@ const RELICS := {
 		"tag": "辉光·金",
 		"desc": "全武器伤害 +18%，弹速/太刀挥砍距离 +12%",
 		"icon": "res://assets/smoke/gemini/icons/relic_dewdrop.png",
+		"rarity": "common",
 		"is_duo": false,
 	},
 	"twin_leaf": {
@@ -91,6 +117,7 @@ const RELICS := {
 		"tag": "辉光·金",
 		"desc": "每次多射 1 发光弹（太刀附带剑气），单发伤害 -12%",
 		"icon": "res://assets/smoke/gemini/icons/relic_twin_leaf.png",
+		"rarity": "epic",
 		"is_duo": false,
 	},
 	"gold_prism": {
@@ -99,6 +126,25 @@ const RELICS := {
 		"tag": "辉光·金",
 		"desc": "命中敌人后向两侧分裂 2 枚小光刺（45%伤害）",
 		"icon": "res://assets/smoke/gemini/icons/relic_gold_prism.png",
+		"rarity": "rare",
+		"is_duo": false,
+	},
+	"sun_ember": {
+		"name": "晨曦火种",
+		"faction": "gold",
+		"tag": "辉光·金",
+		"desc": "普攻伤害 +4，暴击率 +12%",
+		"icon": "res://assets/smoke/gemini/icons/relic_dewdrop.png",
+		"rarity": "common",
+		"is_duo": false,
+	},
+	"amber_lens": {
+		"name": "琥珀目镜",
+		"faction": "gold",
+		"tag": "辉光·金",
+		"desc": "攻击速度 +16%，全武器伤害 +10%",
+		"icon": "res://assets/smoke/gemini/icons/relic_twin_leaf.png",
+		"rarity": "rare",
 		"is_duo": false,
 	},
 	# ---- 灵泉（青）：机动/水泡/冷却 ----
@@ -108,6 +154,7 @@ const RELICS := {
 		"tag": "灵泉·青",
 		"desc": "冲刺冷却 -28%，冲刺后短时移速更快",
 		"icon": "res://assets/smoke/gemini/icons/relic_dandelion.png",
+		"rarity": "common",
 		"is_duo": false,
 	},
 	"bellflower": {
@@ -116,6 +163,7 @@ const RELICS := {
 		"tag": "灵泉·青",
 		"desc": "移速 +15%，冲刺无敌帧 +0.12s",
 		"icon": "res://assets/smoke/gemini/icons/relic_bellflower.png",
+		"rarity": "rare",
 		"is_duo": false,
 	},
 	"aqua_bubble": {
@@ -124,6 +172,25 @@ const RELICS := {
 		"tag": "灵泉·青",
 		"desc": "冲刺留下水泡（1秒后或被光弹穿过时爆裂）",
 		"icon": "res://assets/smoke/gemini/icons/relic_aqua_bubble.png",
+		"rarity": "epic",
+		"is_duo": false,
+	},
+	"spring_feather": {
+		"name": "溪羽疾靴",
+		"faction": "aqua",
+		"tag": "灵泉·青",
+		"desc": "移速 +12%，冲刺冷却 -15%，拾取范围 +35%",
+		"icon": "res://assets/smoke/gemini/icons/relic_dandelion.png",
+		"rarity": "common",
+		"is_duo": false,
+	},
+	"tide_hourglass": {
+		"name": "潮汐沙漏",
+		"faction": "aqua",
+		"tag": "灵泉·青",
+		"desc": "专属技冷却 -22%，攻击速度 +10%",
+		"icon": "res://assets/smoke/gemini/icons/relic_bellflower.png",
+		"rarity": "rare",
 		"is_duo": false,
 	},
 	# ---- 荆棘（绿）：生存/护盾/反击 ----
@@ -133,6 +200,7 @@ const RELICS := {
 		"tag": "荆棘·绿",
 		"desc": "最大生命 +2，每清 3 个战斗房回 1 血",
 		"icon": "res://assets/smoke/gemini/icons/relic_bark.png",
+		"rarity": "common",
 		"is_duo": false,
 	},
 	"fluorite": {
@@ -141,6 +209,7 @@ const RELICS := {
 		"tag": "荆棘·绿",
 		"desc": "战斗获取孢子 +25%，获取时立即 +2 护盾",
 		"icon": "res://assets/smoke/gemini/icons/relic_fluorite.png",
+		"rarity": "rare",
 		"is_duo": false,
 	},
 	"thorn_briar": {
@@ -149,6 +218,25 @@ const RELICS := {
 		"tag": "荆棘·绿",
 		"desc": "受伤或擦弹冲刺时，向四周射出 8 枚荆棘刺",
 		"icon": "res://assets/smoke/gemini/icons/relic_thorn_briar.png",
+		"rarity": "rare",
+		"is_duo": false,
+	},
+	"moss_buckle": {
+		"name": "苔纹圆扣",
+		"faction": "thorn",
+		"tag": "荆棘·绿",
+		"desc": "最大生命 +1，获得时 +2 护盾，每清 2 房 +1 护盾",
+		"icon": "res://assets/smoke/gemini/icons/relic_fluorite.png",
+		"rarity": "common",
+		"is_duo": false,
+	},
+	"thorn_crown": {
+		"name": "荣枯木冠",
+		"faction": "thorn",
+		"tag": "荆棘·绿",
+		"desc": "最大生命 +2，全武器伤害 +15%",
+		"icon": "res://assets/smoke/gemini/icons/relic_bark.png",
+		"rarity": "epic",
 		"is_duo": false,
 	},
 	# ---- 秘影（紫）：蚀影/连爆/汲取 ----
@@ -158,6 +246,7 @@ const RELICS := {
 		"tag": "秘影·紫",
 		"desc": "命中叠加蚀影标记，满 3 层触发成长型暗影爆裂",
 		"icon": "res://assets/smoke/gemini/icons/relic_void_spores.png",
+		"rarity": "common",
 		"is_duo": false,
 	},
 	"void_echo": {
@@ -166,6 +255,7 @@ const RELICS := {
 		"tag": "秘影·紫",
 		"desc": "击败敌人时在原地产生成长型暗影冲击波",
 		"icon": "res://assets/smoke/gemini/icons/relic_void_echo.png",
+		"rarity": "rare",
 		"is_duo": false,
 	},
 	"void_siphon": {
@@ -174,6 +264,25 @@ const RELICS := {
 		"tag": "秘影·紫",
 		"desc": "专属技冷却 -25%，每房首击中敌人回 1 护盾",
 		"icon": "res://assets/smoke/gemini/icons/relic_void_siphon.png",
+		"rarity": "epic",
+		"is_duo": false,
+	},
+	"night_lantern": {
+		"name": "残夜提灯",
+		"faction": "void",
+		"tag": "秘影·紫",
+		"desc": "暴击率 +15%，战斗获取孢子 +30%",
+		"icon": "res://assets/smoke/gemini/icons/relic_void_echo.png",
+		"rarity": "rare",
+		"is_duo": false,
+	},
+	"shadow_quill": {
+		"name": "鸦羽墨锋",
+		"faction": "void",
+		"tag": "秘影·紫",
+		"desc": "普攻伤害 +3，专属技冷却 -18%，移速 +8%",
+		"icon": "res://assets/smoke/gemini/icons/relic_void_spores.png",
+		"rarity": "common",
 		"is_duo": false,
 	},
 }
@@ -185,6 +294,7 @@ const DUOS := {
 		"tag": "双修融合 · 辉光×灵泉",
 		"desc": "光弹穿过水泡直接引爆，并向四周溅射 4 枚追踪水针",
 		"icon": "res://assets/smoke/gemini/icons/relic_duo_prism_bubble.png",
+		"rarity": "duo",
 		"is_duo": true,
 	},
 	"duo_thorn_void": {
@@ -193,6 +303,7 @@ const DUOS := {
 		"tag": "双修融合 · 荆棘×秘影",
 		"desc": "反击荆棘刺附带 2 层蚀影，蚀影爆裂范围扩大 50%",
 		"icon": "res://assets/smoke/gemini/icons/relic_duo_thorn_void.png",
+		"rarity": "duo",
 		"is_duo": true,
 	},
 	"duo_gold_void": {
@@ -201,6 +312,7 @@ const DUOS := {
 		"tag": "双修融合 · 辉光×秘影",
 		"desc": "触发蚀影爆裂时额外向附近敌人射出 3 枚追踪光弹",
 		"icon": "res://assets/smoke/gemini/icons/relic_duo_gold_void.png",
+		"rarity": "duo",
 		"is_duo": true,
 	},
 	"duo_aqua_thorn": {
@@ -209,6 +321,25 @@ const DUOS := {
 		"tag": "双修融合 · 灵泉×荆棘",
 		"desc": "水泡爆裂范围 +40%，命中敌人有 35% 概率刷新 1 点护盾",
 		"icon": "res://assets/smoke/gemini/icons/relic_duo_aqua_thorn.png",
+		"rarity": "duo",
+		"is_duo": true,
+	},
+	"duo_gold_thorn": {
+		"name": "双修·炽棘圣盾",
+		"req": ["gold", "thorn"],
+		"tag": "双修融合 · 辉光×荆棘",
+		"desc": "全武器伤害 +22%，暴击率 +15%，每清 2 房回 1 血并 +1 护盾",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_gold_void.png",
+		"rarity": "duo",
+		"is_duo": true,
+	},
+	"duo_aqua_void": {
+		"name": "双修·幽潮幻步",
+		"req": ["aqua", "void"],
+		"tag": "双修融合 · 灵泉×秘影",
+		"desc": "冲刺冷却 -25%，专属技冷却 -20%，移速 +12%，无敌帧 +0.10s",
+		"icon": "res://assets/smoke/gemini/icons/relic_duo_prism_bubble.png",
+		"rarity": "duo",
 		"is_duo": true,
 	},
 }
@@ -237,6 +368,30 @@ const WEAPON_ASPECTS := {
 		"weapon": "forest_blade",
 		"tag": "灵锻机制 · 森海太刀",
 		"desc": "右键居合架势期间格挡弹幕会震碎弹幕、返还 80% 冷却并使下记居合必暴击",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"blade_iai_mark": {
+		"name": "瞬影破绽",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "居合斩命中后，3s 内下一记普攻伤害 +45% 且必定暴击（联动影鞘/二连）",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"blade_cross_wave": {
+		"name": "十字裂月",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "普攻第 3 段额外向左右 ±28° 射出 2 道月牙剑气（65% 伤害，联动裂月）",
+		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
+		"is_aspect": true,
+	},
+	"blade_swift_edge": {
+		"name": "疾刃流云",
+		"weapon": "forest_blade",
+		"tag": "灵锻机制 · 森海太刀",
+		"desc": "太刀攻速 +20%、挥砍范围 +18%，每次出刀微调缩短右键冷却 0.15s",
 		"icon": "res://assets/smoke/weapons/weapon_forest_blade.png",
 		"is_aspect": true,
 	},
@@ -343,7 +498,44 @@ static func pick_starter_three(rng: RandomNumberGenerator) -> Array[String]:
 	return out
 
 
-static func pick_three(owned: Array[String], rng: RandomNumberGenerator, faction_bias := "", duo_candidates: Array[String] = []) -> Array[String]:
+static func get_rarity_info(item: Dictionary) -> Dictionary:
+	var r := str(item.get("rarity", "duo" if bool(item.get("is_duo", false)) else "common"))
+	return RARITIES.get(r, RARITIES["common"])
+
+
+static func _rarity_weight(key: String, floor_num: int) -> int:
+	var item: Dictionary = RELICS.get(key, {})
+	var r := str(item.get("rarity", "common"))
+	var base := int(RARITIES.get(r, RARITIES["common"]).get("weight", 100))
+	if floor_num >= 3:
+		if r == "epic":
+			return base + 24
+		elif r == "rare":
+			return base + 20
+	elif floor_num == 2:
+		if r == "epic":
+			return base + 12
+		elif r == "rare":
+			return base + 12
+	return base
+
+
+static func _weighted_pop(pool: Array[String], rng: RandomNumberGenerator, floor_num: int) -> String:
+	var total := 0
+	for k in pool:
+		total += _rarity_weight(k, floor_num)
+	if total <= 0:
+		return pool.pop_at(rng.randi() % pool.size())
+	var roll := rng.randi() % total
+	var acc := 0
+	for i in pool.size():
+		acc += _rarity_weight(pool[i], floor_num)
+		if roll < acc:
+			return pool.pop_at(i)
+	return pool.pop_back()
+
+
+static func pick_three(owned: Array[String], rng: RandomNumberGenerator, faction_bias := "", duo_candidates: Array[String] = [], preferred_uncollected: Array[String] = [], floor_num := 1) -> Array[String]:
 	var chosen: Array[String] = []
 
 	# 若满足双修融合条件，高概率塞入 1 个双修融合技
@@ -364,6 +556,19 @@ static func pick_three(owned: Array[String], rng: RandomNumberGenerator, faction
 			if not chosen.has(k):
 				chosen.append(k)
 
+	# 旧货情报生效时，提高未收录遗物的出现权重
+	if not preferred_uncollected.is_empty():
+		var pref_pool: Array[String] = []
+		for key in preferred_uncollected:
+			if RELICS.has(key) and not owned.has(key) and not chosen.has(key):
+				pref_pool.append(str(key))
+		_shuffle(pref_pool, rng)
+		for k in pref_pool:
+			if chosen.size() >= 3:
+				break
+			if rng.randf() < 0.72:
+				chosen.append(k)
+
 	var pool: Array[String] = []
 	for key in RELICS.keys():
 		if not owned.has(key) and not chosen.has(key):
@@ -371,12 +576,8 @@ static func pick_three(owned: Array[String], rng: RandomNumberGenerator, faction
 	if pool.is_empty() and chosen.is_empty():
 		for key in RELICS.keys():
 			pool.append(str(key))
-	_shuffle(pool, rng)
-
-	for k in pool:
-		if chosen.size() >= 3:
-			break
-		chosen.append(k)
+	while chosen.size() < 3 and not pool.is_empty():
+		chosen.append(_weighted_pop(pool, rng, floor_num))
 
 	return chosen.slice(0, mini(3, chosen.size()))
 

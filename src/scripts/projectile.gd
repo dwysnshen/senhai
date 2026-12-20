@@ -96,6 +96,15 @@ func _find_nearest_enemy(max_dist: float) -> Node2D:
 
 func _draw() -> void:
 	if is_crescent:
+		var tex := _get_crescent_tex()
+		if tex:
+			var ang := direction.angle()
+			var sz := bullet_radius * 6.4
+			draw_set_transform(Vector2.ZERO, ang, Vector2.ONE)
+			var tint := Color(lerpf(1.0, bullet_color.r, 0.35), lerpf(1.0, bullet_color.g, 0.35), lerpf(1.0, bullet_color.b, 0.35), 0.98)
+			draw_texture_rect(tex, Rect2(-sz * 0.52, -sz * 0.50, sz, sz), false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		var ang := direction.angle()
 		var r := bullet_radius * 2.2
 		draw_arc(Vector2.ZERO, r, ang - 0.95, ang + 0.95, 16, Color(bullet_color.r, bullet_color.g, bullet_color.b, 0.34), bullet_radius * 1.35, true)
@@ -254,3 +263,11 @@ func _spawn_homing_dewdrops(ignore_id: int) -> void:
 		drop._hit_ids.assign([ignore_id])
 		drop.global_position = global_position + drop.direction * 10.0
 		get_tree().current_scene.add_child.call_deferred(drop)
+
+
+static var _crescent_tex: Texture2D = null
+
+static func _get_crescent_tex() -> Texture2D:
+	if _crescent_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_crescent_wave.png"):
+		_crescent_tex = load("res://assets/smoke/vfx/vfx_crescent_wave.png") as Texture2D
+	return _crescent_tex
