@@ -1,13 +1,15 @@
 # 项目状态快照
 
 > 所有 agent 开工前必读。每轮工作结束时更新本文件。
-> 最近更新：2026-12-18 22:52
+> 最近更新：2026-12-20 12:55
 
 本文件记录项目当前的现状。凡是改变了项目状态的操作，都要在这里留下一笔，包括：改动设计文档、做出或修改决定、完成一项任务、发现新的风险、待用户决定的事项。写法是一句话加上指向详细文件的路径；过程的细节写在 `reports/` 的交接日志里，不写进本文件。本文件要保持在一刻钟能读完的长度。
 
 ## 最近变更
 
 每一行是一项操作，格式为"日期 时间（北京时间）谁：改了什么，为什么，详见哪个文件"。最新的写在最上面。
+
+- 2026-12-20 12:55 Antigravity（本地）：完成 `src/scripts/hub.gd` 安全模块化拆分（2576 行 → 1177 行），将图鉴、追忆漫画（第 1–5 幕）、孢子商人、回响石龛四个弹窗迁入 `src/scripts/hub/`（`hub_codex.gd`、`hub_comic.gd`、`hub_merchant.gd`、`hub_shrine.gd`），保留全部玩法、UI、配音时长同步与 `Sfx.sfx_db()` 调用，Godot 4.7.2 无头与营地实机验证通过；另确认仓库当前停留在 `#178`，`#179` 太刀新 VFX（`vfx_blade_arc.png`、`vfx_slash_impact.png`、`vfx_blade_seal.png`）尚未入库，待同步后再行微调。
 
 - 2026-12-18 22:52 Gemini（网页版）：完成第 178 次更新（追忆漫画字幕跟随语音时长同步＋3 角色 33 条配音音量均衡）：① 在 `src/scripts/hub.gd` 读取 `vstream.get_length()`，将字幕 `visible_ratio` 揭示时长从固定 `1.15s` 改为同步语音时长（`clampf(voice_len * 0.88, 1.15, 22.0)`）；② 对 `src/assets/audio/voice/` 全部 33 条 WAV 执行 `-15.5 dBFS` 有效响度均衡＋柔和限幅，消除奥林（原均 `-17.78 dB`）/ 旁白（原均 `-16.05 dB`）/ 希露（原均 `-12.41 dB`）之间的音量落差。
 - 2026-12-18 19:50 Gemini（网页版）：完成第 175 次更新（4 套原生透明手绘 VFX 特效入库并全面实装，暂存未打包）：生成并裁切 4 张原生 RGBA 透明贴图至 `src/assets/smoke/vfx/`（`vfx_crescent_wave.png`、`vfx_iai_slash.png`、`vfx_water_bubble.png`、`vfx_void_burst.png`），分别接入 `projectile.gd`（月牙剑气）、`hero.gd`（居合瞬斩闪痕 / 灵泉水泡）及 `enemy.gd`（蚀影 3 层爆裂冲击波，保留程序化兜底）。
