@@ -25,7 +25,7 @@ const WEAPON_PEDESTALS := {
 const NPC_SLOTS := [
 	{
 		"id": "traveler",
-		"pos": Vector2(1382.0, 317.0),
+		"pos": Vector2(1306.0, 364.0),
 		"req_runs": 1,
 		"req_clears": 0,
 		"portrait": "res://assets/smoke/portraits/npc_camp_traveler.png",
@@ -37,7 +37,7 @@ const NPC_SLOTS := [
 	},
 	{
 		"id": "merchant",
-		"pos": Vector2(1720.0, 449.0),
+		"pos": Vector2(1720.0, 461.0),
 		"req_runs": 2,
 		"req_clears": 0,
 		"portrait": "res://assets/smoke/portraits/npc_spore_merchant.png",
@@ -49,7 +49,7 @@ const NPC_SLOTS := [
 	},
 	{
 		"id": "shrine",
-		"pos": Vector2(1710.0, 778.0),
+		"pos": Vector2(1726.0, 787.0),
 		"req_runs": 0,
 		"req_clears": 1,
 		"portrait": "res://assets/smoke/portraits/npc_echo_shrine.png",
@@ -332,6 +332,7 @@ func _build_world_interactables() -> void:
 		if ntex:
 			var nsp := Sprite2D.new()
 			nsp.texture = ntex
+			nsp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			var target_h := float(slot.get("sprite_height", 104.0))
 			var nsc := target_h / maxf(float(ntex.get_height()), 1.0)
 			nsp.scale = Vector2(nsc, nsc)
@@ -716,6 +717,7 @@ func _build_npc_modal() -> void:
 	panel.add_child(npc_orn)
 
 	_npc_portrait_rect = TextureRect.new()
+	_npc_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_npc_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_npc_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_npc_portrait_rect.position = Vector2(258, 434)

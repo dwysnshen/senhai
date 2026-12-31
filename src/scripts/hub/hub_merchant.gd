@@ -125,6 +125,7 @@ func _build_modal() -> void:
 	panel.add_child(left_card)
 
 	var port := TextureRect.new()
+	port.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	port.position = Vector2(14, 16)
