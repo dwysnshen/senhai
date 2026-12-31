@@ -72,6 +72,7 @@ var _hit_flash_left := 0.0
 var _shake_left := 0.0
 var _hurt_core: Node2D
 var _dash_bar: DashBar
+var _iai_seal: BladeSealFX
 var shots_fired := 0
 var dashes_used := 0
 var input_locked := false
@@ -92,6 +93,11 @@ func _build() -> void:
 	var width := HERO_HEIGHT * 0.62
 	_shadow.scale = Vector2(width / 256.0, width / 256.0)
 	add_child(_shadow)
+
+	_iai_seal = BladeSealFX.new()
+	_iai_seal.name = "BladeSealFX"
+	_iai_seal.z_index = -1
+	add_child(_iai_seal)
 
 	_rig = Node2D.new()
 	_rig.name = "Rig"
@@ -340,6 +346,10 @@ func _process(delta: float) -> void:
 			_try_shoot(aim)
 		if InputRouter.skill_pressed:
 			_try_skill(aim)
+	if _iai_seal:
+		var show_stance := (wid_now == "forest_blade") and _iai_stance
+		var show_mark := (wid_now == "forest_blade") and (_iai_mark_left > 0.0)
+		_iai_seal.set_state(show_stance, show_mark, _iai_parry_crit, _iai_stance_time)
 	if InputRouter.use_pressed and RunState.use_potion():
 		Sfx.play("heal", -9.0)
 		var heal_fx := Node2D.new()
@@ -771,6 +781,13 @@ func _perform_melee_slash(aim: Vector2, reach: float, half_arc: float, dmg: int,
 				spark.global_position = ec
 				spark.base_color = Color(1.0, 0.85, 0.32) if is_crit else col
 				get_tree().current_scene.add_child(spark)
+				var imp := SlashImpactFX.new()
+				imp.global_position = ec
+				imp.rot_angle = aim.angle() + randf_range(-0.35, 0.35)
+				imp.scale_mult = 1.32 if is_crit else 0.92
+				imp.tint_color = Color(1.0, 0.90, 0.42) if is_crit else Color(1.0, 1.0, 1.0)
+				imp.z_index = 9
+				get_tree().current_scene.add_child(imp)
 	if hit_count > 0:
 		_shake_left = maxf(_shake_left, 0.08)
 
@@ -1119,6 +1136,7 @@ class MeleeSlashFX extends Node2D:
 	var base_color := Color(0.38, 0.96, 0.72)
 	var _life := 0.24
 	var _max_life := 0.24
+	static var _arc_tex: Texture2D = null
 
 	func _process(delta: float) -> void:
 		_life -= delta
@@ -1129,7 +1147,24 @@ class MeleeSlashFX extends Node2D:
 
 	func _draw() -> void:
 		var t := 1.0 - (_life / _max_life)
-		var alpha := 1.0 - pow(t, 1.8)
+		var alpha := 1.0 - pow(t, 1.75)
+		if _arc_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_blade_arc.png"):
+			_arc_tex = load("res://assets/smoke/vfx/vfx_blade_arc.png") as Texture2D
+		if _arc_tex:
+			var sc := lerpf(0.86, 1.12, minf(1.0, t * 1.6))
+			var side := reach * 2.15 * sc
+			var swing_shift := (t - 0.35) * 0.36 * float(slash_dir)
+			var sy := -1.0 if slash_dir < 0 else 1.0
+			draw_set_transform(Vector2.ZERO, aim_angle + swing_shift, Vector2(1.0, sy))
+			var tint := Color(
+				lerpf(1.0, base_color.r, 0.25),
+				lerpf(1.0, base_color.g, 0.25),
+				lerpf(1.0, base_color.b, 0.25),
+				alpha * 0.96
+			)
+			draw_texture_rect(_arc_tex, Rect2(-side * 0.42, -side * 0.5, side, side), false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		var sweep := minf(1.0, t * 2.4)
 		var tail := maxf(0.0, (t - 0.18) * 1.15)
 		var r := lerpf(reach * 0.72, reach, minf(1.0, t * 1.8))
@@ -1325,7 +1360,17 @@ class MeleeWeaponSweep extends Node2D:
 		var a0 := minf(start_a, cur_a)
 		var a1 := maxf(start_a, cur_a)
 		var r := reach * (0.94 if not is_finisher else 1.02)
-		if a1 - a0 > 0.05:
+		if MeleeSlashFX._arc_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_blade_arc.png"):
+			MeleeSlashFX._arc_tex = load("res://assets/smoke/vfx/vfx_blade_arc.png") as Texture2D
+		if MeleeSlashFX._arc_tex:
+			var side := r * (2.32 if is_finisher else 2.02) * lerpf(0.90, 1.08, minf(1.0, t * 1.8))
+			var sy := -1.0 if slash_dir < 0 else 1.0
+			draw_set_transform(Vector2.ZERO, aim_angle, Vector2(1.0, sy))
+			var arc_a := (0.95 if is_finisher else 0.78) * fade
+			var tint := Color(1.0, 0.96, 0.78, arc_a) if is_finisher else Color(1.0, 1.0, 1.0, arc_a)
+			draw_texture_rect(MeleeSlashFX._arc_tex, Rect2(-side * 0.42, -side * 0.5, side, side), false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		elif a1 - a0 > 0.05:
 			draw_arc(Vector2.ZERO, r * 0.86, a0, a1, 24, Color(base_color.r, base_color.g, base_color.b, 0.52 * fade), 24.0 if is_finisher else 16.0)
 			draw_arc(Vector2.ZERO, r * 0.90, a0, a1, 24, Color(1.0, 1.0, 1.0, 0.85 * fade), 5.0 if is_finisher else 3.5)
 
@@ -1371,6 +1416,13 @@ func _trigger_iai_apex_slash(aim: Vector2) -> void:
 		_iai_parry_crit = false
 		wave.damage = roundi(float(wave.damage) * 1.75)
 		wave.bullet_color = Color(1.0, 0.88, 0.36)
+		var pimp := SlashImpactFX.new()
+		pimp.global_position = hurt_center() + aim * 26.0
+		pimp.rot_angle = aim.angle()
+		pimp.scale_mult = 1.65
+		pimp.tint_color = Color(1.0, 0.90, 0.42)
+		pimp.z_index = 10
+		get_tree().current_scene.add_child(pimp)
 	if RunState.has_aspect("blade_double_iai"):
 		_iai_chain_window = 1.2
 	_iai_recovery_left = 0.69
@@ -1452,3 +1504,72 @@ class IaiFlashLineFX extends Node2D:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_line(p0, p1, Color(0.94, 1.0, 0.98, 0.90 * a), 4.0 * a, true)
 
+
+
+class SlashImpactFX extends Node2D:
+	var rot_angle := 0.0
+	var scale_mult := 1.0
+	var tint_color := Color(1.0, 1.0, 1.0)
+	var _age := 0.0
+	var _dur := 0.22
+	static var _impact_tex: Texture2D = null
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _dur:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t := _age / _dur
+		var a := pow(1.0 - t, 1.45)
+		if _impact_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_slash_impact.png"):
+			_impact_tex = load("res://assets/smoke/vfx/vfx_slash_impact.png") as Texture2D
+		if _impact_tex:
+			var sc := lerpf(0.68, 1.28, minf(1.0, t * 2.1)) * scale_mult
+			var side := 96.0 * sc
+			draw_set_transform(Vector2.ZERO, rot_angle, Vector2.ONE)
+			draw_texture_rect(_impact_tex, Rect2(-side * 0.5, -side * 0.5, side, side), false, Color(tint_color.r, tint_color.g, tint_color.b, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+class BladeSealFX extends Node2D:
+	var _active := false
+	var _marked := false
+	var _parry := false
+	var _stance_time := 0.0
+	var _alpha := 0.0
+	var _spin := 0.0
+	static var _seal_tex: Texture2D = null
+
+	func set_state(active: bool, marked: bool, parry: bool, stance_time: float) -> void:
+		_active = active
+		_marked = marked
+		_parry = parry
+		_stance_time = stance_time
+
+	func _process(delta: float) -> void:
+		var target_a := 0.92 if _active else (0.58 if _marked else 0.0)
+		_alpha = lerpf(_alpha, target_a, minf(1.0, delta * 10.0))
+		var spin_spd := 1.8 if _active else (1.0 if _marked else 0.4)
+		_spin += delta * spin_spd
+		visible = _alpha > 0.02
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		if _alpha <= 0.02:
+			return
+		if _seal_tex == null and ResourceLoader.exists("res://assets/smoke/vfx/vfx_blade_seal.png"):
+			_seal_tex = load("res://assets/smoke/vfx/vfx_blade_seal.png") as Texture2D
+		if _seal_tex:
+			var pulse := 1.0 + sin(_spin * 2.4) * 0.04
+			var base_side := 148.0 if _active else 128.0
+			if _active:
+				base_side *= lerpf(0.88, 1.12, minf(1.0, _stance_time * 3.0))
+			var side := base_side * pulse
+			var tint := Color(1.0, 0.90, 0.44, _alpha) if _parry else (Color(0.82, 1.0, 0.94, _alpha) if _active else Color(0.55, 0.98, 0.84, _alpha))
+			draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0, 0.56), 0.0, Vector2(0.0, 4.0)) * Transform2D(_spin, Vector2.ZERO))
+			draw_texture_rect(_seal_tex, Rect2(-side * 0.5, -side * 0.5, side, side), false, tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
