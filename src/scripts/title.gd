@@ -148,8 +148,7 @@ class SporeFieldVisual extends Node2D:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = Vector2(1280.0, 720.0)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_background()
 	_build_ambient_fx()
 	_build_title_header()
@@ -526,8 +525,7 @@ func _show_toast(msg: String) -> void:
 
 func _build_prologue_overlay() -> void:
 	_prologue_layer = Control.new()
-	_prologue_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_prologue_layer.size = Vector2(1280.0, 720.0)
+	_prologue_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_prologue_layer.visible = false
 	_prologue_layer.modulate.a = 0.0
 	_prologue_layer.z_index = 50
@@ -628,5 +626,4 @@ func _on_settings_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
-	Sfx.play("dash", -12.0)
-	get_tree().quit()
+	PauseMenu.request_quit(true)

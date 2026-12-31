@@ -267,12 +267,12 @@ func _ready() -> void:
 	if SaveState.pending_comic_act != "":
 		var target_act := SaveState.pending_comic_act
 		SaveState.pending_comic_act = ""
-		get_tree().create_timer(0.25).timeout.connect(func() -> void:
+		get_tree().create_timer(0.25, false).timeout.connect(func() -> void:
 			if not _modal_open:
 				_play_motion_comic(target_act)
 		)
 	elif not SaveState.seen_comics.has("act1_prologue"):
-		get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		get_tree().create_timer(0.35, false).timeout.connect(func() -> void:
 			if not _modal_open:
 				_play_motion_comic("act1")
 		)

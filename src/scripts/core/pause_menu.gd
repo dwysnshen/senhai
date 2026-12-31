@@ -12,6 +12,7 @@ var _resume_btn: Button
 var _retry_btn: Button
 var _hub_btn: Button
 var _quit_btn: Button
+var _quitting := false
 
 
 func _ready() -> void:
@@ -19,6 +20,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	_root.visible = false
+	get_tree().auto_accept_quit = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		request_quit()
 
 
 func _build_ui() -> void:
@@ -213,4 +220,22 @@ func _on_to_hub() -> void:
 
 
 func _on_quit() -> void:
-	get_tree().quit()
+	request_quit()
+
+
+func request_quit(play_exit_sound := false) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	var tree := get_tree()
+	tree.paused = true
+	# 先让音频线程释放播放实例；暂停菜单、窗口关闭和标题退出走同一路径。
+	for player in tree.root.find_children("*", "AudioStreamPlayer", true, false):
+		player.stop()
+	if play_exit_sound:
+		Sfx.play("dash", -12.0)
+	# 切场景的长帧可能一次耗尽游戏计时器，音频线程需要实际流逝的时间。
+	var deadline := Time.get_ticks_msec() + (300 if play_exit_sound else 200)
+	while Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	tree.quit()
