@@ -1,4 +1,4 @@
-"""在临时项目内用 Godot 4.7.2 验证三个退出路径、三层战斗与太刀特效。"""
+"""在临时项目内用 Godot 4.7.2 验证退出、三层战斗、营地商店与武器灵锻。"""
 import os
 from pathlib import Path
 import shutil
@@ -41,7 +41,9 @@ def main():
             "[autoload]", '[autoload]\nAudit="*res://audit.gd"', 1
         ), encoding="utf-8")
         for mode, marker in [("title", "TITLE_OK"), ("close", "HUB_OK"),
-                             ("voice", "HUB_OK"), ("full", "DARK_OK")]:
+                             ("voice", "HUB_OK"), ("full", "DARK_OK"),
+                             ("loadout", "LOADOUT_OK"), ("wand", "WAND_OK"),
+                             ("bow", "BOW_OK")]:
             run("--max-fps", "60", "--", mode, expected=[marker])
 
 

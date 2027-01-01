@@ -16,6 +16,10 @@ const DASH_DISTANCE := 120.0
 const DASH_TIME := 0.15
 const DASH_IFRAME := 0.2
 const PROJECTILE := preload("res://scenes/projectile.tscn")
+const Wand := preload("res://scripts/wand.gd")
+var _wand := Wand.new()
+const ForestBow := preload("res://scripts/forest_bow.gd")
+var _bow := ForestBow.new()
 const HIT_BURST_SCRIPT := preload("res://scripts/death_burst.gd")
 const HURT_OFFSET := Vector2(0.0, -28.0)
 const HURT_RADIUS := 9.0
@@ -48,8 +52,6 @@ var _iai_parry_crit := false
 var _iai_mark_left := 0.0
 var _wand_stacks := 0
 var _wand_stack_decay := 0.0
-var _bow_backflip_left := 0.0
-var _bow_backflip_vel := Vector2.ZERO
 var _blade_step_vel := Vector2.ZERO
 var _blade_step_left := 0.0
 var _slash_dir := 1
@@ -84,6 +86,20 @@ func _ready() -> void:
 	add_to_group("player")
 	add_to_group("hero")
 	_build()
+	add_child(_wand)
+	add_child(_bow)
+
+
+func reset_bow() -> void:
+	_bow.reset()
+	_bow_charging = false
+	_bow_charge = 0.0
+
+
+func reset_wand() -> void:
+	_wand.reset()
+	_wand_stacks = 0
+	_wand_stack_decay = 0.0
 
 
 func _build() -> void:
@@ -200,6 +216,10 @@ func _refresh_weapon_visual(force := false) -> void:
 
 
 func _process(delta: float) -> void:
+	if _bow.stance != "" and (RunState.selected_weapon != "forest_bow" or _bow.stance != RunState.bow_stance):
+		reset_bow()
+	if _wand.stance != "" and (RunState.selected_weapon != "dew_wand" or _wand.stance != RunState.wand_stance):
+		reset_wand()
 	_time += delta
 	_shoot_cd = maxf(0.0, _shoot_cd - delta)
 	_skill_cd = maxf(0.0, _skill_cd - delta)
@@ -249,16 +269,16 @@ func _process(delta: float) -> void:
 		_iai_stance = false
 		_iai_stance_time = 0.0
 	if wid_now == "forest_bow":
-		if RunState.has_aspect("bow_rapid_volley"):
+		_bow.advance(delta, aim)
+		if RunState.bow_stance != "default" or RunState.has_aspect("bow_rapid_volley"):
 			_bow_charging = false
 			_bow_charge = 0.0
 			if InputRouter.fire and _shoot_cd <= 0.0:
 				_fire_bow_rapid(aim)
 		else:
-			var max_c := 0.38 if RunState.has_aspect("bow_star_pierce") else 0.48
 			if InputRouter.fire and _shoot_cd <= 0.0:
 				_bow_charging = true
-				_bow_charge = minf(max_c, _bow_charge + delta)
+				_bow_charge += delta
 			elif _bow_charging:
 				_release_bow_shot(aim)
 	else:
@@ -276,9 +296,6 @@ func _process(delta: float) -> void:
 		if _iai_dash_left <= 0.0 and _iai_slash_pending:
 			_iai_slash_pending = false
 			_trigger_iai_apex_slash(_iai_slash_aim)
-	elif _bow_backflip_left > 0.0:
-		_bow_backflip_left = maxf(0.0, _bow_backflip_left - delta)
-		position += _bow_backflip_vel * delta
 	elif _dash_left > 0.0:
 		_dash_left = maxf(0.0, _dash_left - delta)
 		position += _dash_dir * (DASH_DISTANCE / DASH_TIME) * delta
@@ -295,9 +312,14 @@ func _process(delta: float) -> void:
 				_blade_step_left = maxf(0.0, _blade_step_left - delta)
 		elif wid_now == "forest_blade" and InputRouter.fire and _shoot_cd > 0.0:
 			spd *= 0.90
-		elif wid_now == "forest_bow" and _bow_charging:
-			spd *= 0.45
-		elif wid_now == "dew_wand" and (InputRouter.fire or _shoot_cd > 0.04):
+		elif wid_now == "forest_bow":
+			if _bow_charging:
+				spd *= 0.45
+			if RunState.bow_stance == "falcon":
+				spd *= 1.05
+			if _bow.awake > 0:
+				spd *= 1.10
+		elif wid_now == "dew_wand" and RunState.wand_stance != "orbit" and (InputRouter.fire or _shoot_cd > 0.04):
 			spd *= 0.75
 		position += move * spd * delta
 	if walk_clamp_fn.is_valid():
@@ -342,8 +364,10 @@ func _process(delta: float) -> void:
 			if InputRouter.fire and not _iai_stance and _iai_dash_left <= 0.0 and _iai_recovery_left <= 0.0 and not (_atk_is_skill and _atk_anim_left > 0.0):
 				_try_shoot(aim)
 	else:
-		if InputRouter.fire and wid_now != "forest_bow":
-			_try_shoot(aim)
+		if wid_now == "dew_wand":
+			_wand.advance(delta, InputRouter.fire, aim)
+			if InputRouter.fire and RunState.wand_stance != "orbit":
+				_try_shoot(aim)
 		if InputRouter.skill_pressed:
 			_try_skill(aim)
 	if _iai_seal:
@@ -384,6 +408,9 @@ func _try_dash(move: Vector2, aim: Vector2) -> void:
 		_dash_boost_left = maxf(_dash_boost_left, 1.1)
 	if RunState.has_relic("aqua_bubble"):
 		_spawn_water_bubble(global_position)
+	if RunState.has_resonance("aqua", 4):
+		for distance in [72, 144]:
+			_spawn_water_bubble(global_position + _dash_dir * distance)
 	var dash_fx := Node2D.new()
 	dash_fx.set_script(HIT_BURST_SCRIPT)
 	dash_fx.global_position = hurt_center()
@@ -414,12 +441,16 @@ func _check_perfect_dash() -> void:
 
 
 func _try_shoot(aim: Vector2) -> void:
+	if RunState.selected_weapon == "dew_wand" and RunState.wand_stance == "orbit":
+		return
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
 	var wand_od := (1.0 + float(_wand_stacks) * 0.07) if (RunState.selected_weapon == "dew_wand" and RunState.has_aspect("wand_overdrive")) else 1.0
 	var blade_swift := 1.20 if (RunState.selected_weapon == "forest_blade" and RunState.has_aspect("blade_swift_edge")) else 1.0
 	var rate: float = float(wcfg.get("fire_rate", 4.0)) * RunState.fire_rate_mult * (1.15 if _dash_boost_left > 0.0 else 1.0) * wand_od * blade_swift
 	if _shoot_cd > 0.0:
 		return
+	if RunState.selected_weapon == "dew_wand" and RunState.wand_stance == "rain":
+		rate *= 0.85
 	_shoot_cd = 1.0 / maxf(0.5, rate)
 	_last_aim = aim
 	_atk_is_skill = false
@@ -512,7 +543,8 @@ func _try_shoot(aim: Vector2) -> void:
 	_atk_anim_left = _atk_anim_dur
 	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.0)
 
-	var count: int = 1 + RunState.extra_projectiles
+	var rain := RunState.wand_stance == "rain"
+	var count: int = (3 if rain else 1) + RunState.extra_projectiles
 	var spread := 0.16 if count > 1 else 0.0
 	var b_rad: float = float(wcfg.get("radius", 5.6))
 
@@ -524,29 +556,48 @@ func _try_shoot(aim: Vector2) -> void:
 		var bullet := PROJECTILE.instantiate()
 		bullet.direction = direction
 		bullet.speed = float(wcfg.get("speed", 520.0)) * (1.12 if RunState.has_relic("dewdrop") else 1.0)
-		bullet.damage = RunState.light_damage()
+		bullet.damage = maxi(1, roundi(RunState.light_damage() * 0.45)) if rain else RunState.light_damage()
+		if RunState.has_aspect("wand_return"):
+			bullet.return_owner = self
+		if RunState.has_resonance("gold", 4):
+			bullet.bounce_left = 1
 		bullet.pierce_left = int(wcfg.get("pierce", 0))
 		bullet.homing_strength = float(wcfg.get("homing", 0.0))
 		bullet.knockback_mult = float(wcfg.get("knockback", 1.0))
 		bullet.can_split = RunState.has_relic("gold_prism")
 		bullet.split_homing = (wid == "dew_wand" and RunState.has_aspect("wand_split_homing"))
+		if wid == "dew_wand" and RunState.has_aspect("wand_overdrive"):
+			bullet.enemy_damaged.connect(_on_wand_hit)
 		bullet.applies_void = RunState.has_relic("void_spores")
 		bullet.bullet_color = b_col
 		bullet.bullet_radius = b_rad
 		bullet.bounds = move_bounds
 		bullet.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(bullet)
-	if wid == "dew_wand" and RunState.has_aspect("wand_overdrive"):
-		_wand_stacks = mini(10, _wand_stacks + 1)
-		_wand_stack_decay = 1.2
+	_wand.on_volley(aim)
 	shots_fired += count
 	Sfx.play("shoot", -14.0)
 	fired.emit(count)
 
 
+func _on_wand_hit() -> void:
+	_wand_stacks = mini(10, _wand_stacks + 1)
+	_wand_stack_decay = 1.2
+
+
+func _apply_star_arrow(arrow: Area2D, base_damage: float) -> void:
+	arrow.is_star_arrow = true
+	arrow.bullet_color = Color(0.75, 1.0, 0.92)
+	arrow.bullet_radius = 11.5
+	arrow.pierce_left = 99
+	arrow.damage = roundi(base_damage * 1.45)
+
+
 func _fire_bow_rapid(aim: Vector2) -> void:
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
-	_shoot_cd = 0.24 / maxf(0.5, RunState.fire_rate_mult)
+	var rapid := RunState.has_aspect("bow_rapid_volley")
+	var guide := RunState.bow_stance == "tamer"
+	_shoot_cd = (0.24 if rapid else (0.32 if guide else 0.40)) / maxf(0.5, RunState.fire_rate_mult)
 	_last_aim = aim
 	_atk_is_skill = false
 	_atk_anim_dur = 0.16
@@ -554,15 +605,18 @@ func _fire_bow_rapid(aim: Vector2) -> void:
 	var hand_offset := Vector2(22.0 if aim.x >= 0.0 else -22.0, -44.0)
 	var b_col: Color = wcfg.get("color", Color(0.45, 0.92, 0.78))
 	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.1)
-	var count: int = 3 + RunState.extra_projectiles
-	var dmg_val: int = roundi(float(RunState.light_damage()) * 1.25)
+	var count: int = (3 if rapid else 1) + RunState.extra_projectiles
+	var volley := _bow.begin_volley(rapid, 0.0)
+	var base_damage := _bow.attack_damage() * (1.25 if rapid else 1.0)
+	# 双灵锻保留连射节奏，额外箭矢不会增加每轮贯星箭的数量。
+	var star_index := floori(count * 0.5) if RunState.has_aspect("bow_star_pierce") and (rapid or not guide or volley.strong) else -1
 	for i in count:
-		var angle_offset := (float(i) - float(count - 1) * 0.5) * 0.22
+		var angle_offset := _bow.arrow_offset(i, count, 0.22)
 		var direction := aim.rotated(angle_offset)
 		var arrow := PROJECTILE.instantiate()
 		arrow.direction = direction
 		arrow.speed = 780.0 * (1.12 if RunState.has_relic("dewdrop") else 1.0)
-		arrow.damage = dmg_val
+		arrow.damage = roundi(base_damage)
 		arrow.pierce_left = 1
 		arrow.knockback_mult = float(wcfg.get("knockback", 1.6))
 		arrow.can_split = RunState.has_relic("gold_prism")
@@ -570,6 +624,9 @@ func _fire_bow_rapid(aim: Vector2) -> void:
 		arrow.bullet_color = b_col
 		arrow.bullet_radius = 6.2
 		arrow.is_arrow = true
+		if i == star_index:
+			_apply_star_arrow(arrow, base_damage)
+		_bow.prepare_arrow(arrow, volley)
 		arrow.bounds = move_bounds
 		arrow.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(arrow)
@@ -580,13 +637,15 @@ func _fire_bow_rapid(aim: Vector2) -> void:
 
 func _release_bow_shot(aim: Vector2) -> void:
 	var star := RunState.has_aspect("bow_star_pierce")
-	var max_c := 0.38 if star else 0.48
+	var max_c := _bow.charge_time()
+	var held := _bow_charge
 	var ratio: float = clampf(_bow_charge / max_c, 0.0, 1.0)
 	_bow_charging = false
 	_bow_charge = 0.0
 	var wcfg: Dictionary = RunState.get_weapon_cfg()
 	var rate: float = float(wcfg.get("fire_rate", 2.2)) * RunState.fire_rate_mult
 	_shoot_cd = 1.0 / maxf(0.5, rate)
+	var volley := _bow.begin_volley(false, held)
 	_last_aim = aim
 	_atk_is_skill = false
 	_atk_anim_dur = 0.22
@@ -596,28 +655,27 @@ func _release_bow_shot(aim: Vector2) -> void:
 	_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, b_col, 1.0 + ratio * 0.5)
 	var count: int = 1 + RunState.extra_projectiles
 	var spread := 0.13 if count > 1 else 0.0
-	var dmg_mult: float = (1.0 + ratio * 1.30) * (1.45 if (star and ratio >= 0.90) else 1.0)
-	var dmg_val: int = roundi(float(RunState.light_damage()) * dmg_mult)
+	var base_damage := _bow.attack_damage() * (1.0 + ratio * 1.30)
 	var spd_val: float = (620.0 + ratio * 240.0) * (1.12 if RunState.has_relic("dewdrop") else 1.0)
-	var pierce_val: int = (99 if (star and ratio >= 0.90) else int(wcfg.get("pierce", 3))) if ratio >= 0.70 else 0
+	var pierce_val: int = int(wcfg.get("pierce", 3)) if ratio >= 0.70 else 0
 	for i in count:
-		var angle_offset := 0.0
-		if count > 1:
-			angle_offset = (float(i) - float(count - 1) * 0.5) * spread
+		var angle_offset := _bow.arrow_offset(i, count, spread)
 		var direction := aim.rotated(angle_offset)
 		var arrow := PROJECTILE.instantiate()
 		arrow.direction = direction
 		arrow.speed = spd_val
-		arrow.damage = dmg_val
+		arrow.damage = roundi(base_damage)
 		arrow.pierce_left = pierce_val
 		arrow.homing_strength = 0.0
 		arrow.knockback_mult = float(wcfg.get("knockback", 1.6)) * (1.0 + ratio * 0.5)
 		arrow.can_split = RunState.has_relic("gold_prism")
 		arrow.applies_void = RunState.has_relic("void_spores")
 		arrow.bullet_color = Color(0.75, 1.0, 0.92) if ratio >= 0.85 else b_col
-		arrow.bullet_radius = (11.5 if (star and ratio >= 0.90) else 7.4) if ratio >= 0.85 else 5.8
+		arrow.bullet_radius = 7.4 if ratio >= 0.85 else 5.8
 		arrow.is_arrow = true
-		arrow.is_star_arrow = (star and ratio >= 0.90)
+		if star and ratio >= 1.0:
+			_apply_star_arrow(arrow, base_damage)
+		_bow.prepare_arrow(arrow, volley)
 		arrow.bounds = move_bounds
 		arrow.global_position = global_position + hand_offset + direction * 18.0
 		get_tree().current_scene.add_child(arrow)
@@ -629,7 +687,6 @@ func _release_bow_shot(aim: Vector2) -> void:
 func _try_skill(aim: Vector2) -> void:
 	if _skill_cd > 0.0:
 		return
-	var wcfg: Dictionary = RunState.get_weapon_cfg()
 	_skill_cd = RunState.skill_cooldown()
 	_last_aim = aim
 	_atk_is_skill = true
@@ -654,56 +711,14 @@ func _try_skill(aim: Vector2) -> void:
 		_perform_melee_slash(aim, 165.0, 2.2, roundi(float(RunState.light_damage()) * 0.80), 1.8, Color(0.45, 0.98, 0.78), true)
 		Sfx.play("slash_heavy", -2.0)
 	elif wid == "forest_bow":
-		# 森林长弓：扇形 7 枚光箭齐射
-		_spawn_muzzle_flash(global_position + hand_offset + aim * 20.0, Color(0.48, 0.96, 0.82), 1.45)
-		for i in 7:
-			var off := (float(i) - 3.0) * 0.12
-			var dir := aim.rotated(off)
-			var arrow := PROJECTILE.instantiate()
-			arrow.direction = dir
-			arrow.speed = 740.0
-			arrow.damage = maxi(8, roundi(float(RunState.light_damage()) * 0.85))
-			arrow.pierce_left = 2
-			arrow.knockback_mult = 1.4
-			arrow.applies_void = RunState.has_relic("void_spores")
-			arrow.is_skill = true
-			arrow.bullet_color = Color(0.48, 0.96, 0.82)
-			arrow.bullet_radius = 6.8
-			arrow.is_arrow = true
-			arrow.bounds = move_bounds
-			arrow.global_position = global_position + hand_offset + dir * 18.0
-			get_tree().current_scene.add_child(arrow)
-		if RunState.has_aspect("bow_backflip"):
-			_bow_backflip_left = 0.14
-			_bow_backflip_vel = -aim * 860.0
-			_dash_cd = 0.0
-			RunState.grant_iframe(0.22)
+		_bow.command(InputRouter.aim_world)
 		_shake_left = 0.10
 	else:
 		if RunState.has_aspect("wand_orbit_feathers"):
 			_skill_cd *= 0.75
-			for oi in 3:
-				var orb := OrbitOrb.new()
-				orb.owner_hero = self
-				orb.angle = TAU * float(oi) / 3.0
-				orb.damage = maxi(6, roundi(float(RunState.light_damage()) * 0.95))
-				get_tree().current_scene.add_child(orb)
-		_spawn_muzzle_flash(global_position + hand_offset + aim * 18.0, Color(0.55, 0.96, 0.88), 1.35)
-		for i in 5:
-			var off := (float(i) - 2.0) * 0.17
-			var dir := aim.rotated(off)
-			var feather := PROJECTILE.instantiate()
-			feather.direction = dir
-			feather.speed = 560.0
-			feather.damage = maxi(6, roundi(float(RunState.light_damage()) * 0.75))
-			feather.pierce_left = 1
-			feather.applies_void = RunState.has_relic("void_spores")
-			feather.is_skill = true
-			feather.bullet_color = Color(0.55, 0.96, 0.88)
-			feather.bullet_radius = 6.2
-			feather.bounds = move_bounds
-			feather.global_position = global_position + hand_offset + dir * 16.0
-			get_tree().current_scene.add_child(feather)
+		if RunState.wand_stance != "orbit":
+			_spawn_muzzle_flash(global_position + hand_offset + aim * 18.0, Color(0.55, 0.96, 0.88), 1.35)
+		_wand.cast(aim)
 
 	skill_used.emit()
 	Sfx.play("relic", -8.0)
@@ -1020,47 +1035,6 @@ class DashBar extends Node2D:
 		draw_rect(Rect2(-17.0, 1.0, 34.0 * _ratio, 2.0), Color(0.42, 0.90, 0.94, 0.92))
 
 
-class OrbitOrb extends Node2D:
-	var owner_hero: Node2D
-	var angle := 0.0
-	var damage := 10
-	var _life := 3.5
-	var _hit_cd := {}
-
-	func _ready() -> void:
-		z_index = 4
-
-	func _process(delta: float) -> void:
-		_life -= delta
-		if _life <= 0.0 or not owner_hero or not is_instance_valid(owner_hero):
-			queue_free()
-			return
-		angle += delta * 4.6
-		global_position = owner_hero.global_position + Vector2(0.0, -34.0) + Vector2.RIGHT.rotated(angle) * 68.0
-		for b in get_tree().get_nodes_in_group("enemy_bullet"):
-			var bn := b as Node2D
-			if bn and is_instance_valid(bn) and bn.global_position.distance_to(global_position) <= 22.0:
-				bn.queue_free()
-		for k in _hit_cd.keys():
-			_hit_cd[k] = float(_hit_cd[k]) - delta
-		for e in get_tree().get_nodes_in_group("enemy"):
-			var en := e as Node2D
-			if en and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 36.0:
-				var iid := en.get_instance_id()
-				if float(_hit_cd.get(iid, 0.0)) <= 0.0:
-					_hit_cd[iid] = 0.35
-					if en.has_method("take_damage_ex"):
-						en.take_damage_ex(damage, 0.8)
-					elif en.has_method("take_damage"):
-						en.take_damage(damage)
-		queue_redraw()
-
-	func _draw() -> void:
-		draw_circle(Vector2.ZERO, 14.0, Color(0.45, 0.88, 0.98, 0.25))
-		draw_circle(Vector2.ZERO, 8.0, Color(0.55, 0.96, 1.0, 0.85))
-		draw_circle(Vector2.ZERO, 4.0, Color(1.0, 1.0, 1.0, 0.95))
-
-
 class WaterBubble extends Node2D:
 	var damage := 12
 	var _life := 1.05
@@ -1089,24 +1063,28 @@ class WaterBubble extends Node2D:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var en := e as Node2D
 			if en and is_instance_valid(en) and en.global_position.distance_to(global_position) <= rad:
-				hit_any = true
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(dmg, 1.2)
+					if not en.take_damage_ex(dmg, 1.2):
+						continue
 				elif en.has_method("take_damage"):
 					en.take_damage(dmg)
+				hit_any = true
 				if en.has_method("apply_slow"):
 					en.apply_slow(1.6)
-		if RunState.has_relic("duo_aqua_thorn") and hit_any:
+		if RunState.has_relic("duo_aqua_thorn") and hit_any and randf() < 0.35:
+			RunState.grant_shield(1)
+		if boosted and RunState.has_relic("duo_prism_bubble"):
 			for i in 4:
 				var p := PROJECTILE.instantiate()
 				p.direction = Vector2.RIGHT.rotated(TAU * float(i) / 4.0)
 				p.damage = maxi(6, roundi(float(dmg) * 0.55))
 				p.speed = 460.0
+				p.homing_strength = 9.0
 				p.life = 0.6
 				p.bullet_color = Color(0.38, 0.94, 0.68)
 				p.bullet_radius = 4.6
 				p.global_position = global_position
-				get_tree().current_scene.add_child(p)
+				get_tree().current_scene.add_child.call_deferred(p)
 		var fx := Node2D.new()
 		fx.set_script(HIT_BURST_SCRIPT)
 		fx.global_position = global_position

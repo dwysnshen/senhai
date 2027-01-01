@@ -1,6 +1,9 @@
 extends Area2D
 ## 光弹：支持穿透、墙壁弹射、微追踪、命中分裂、蚀影叠加与暴击效果。
 
+signal enemy_damaged
+signal arrow_hit(target: Node2D)
+
 const BURST_SCRIPT := preload("res://scripts/death_burst.gd")
 
 var direction := Vector2.RIGHT
@@ -19,9 +22,15 @@ var is_skill := false
 var is_crescent := false
 var is_arrow := false
 var is_star_arrow := false
+var is_feather := false
+var locked_target: Node2D
+var hit_multiplier: Callable
 var bullet_color := Color(0.498, 0.890, 0.878)
 var bullet_radius := 5.6
 var bounds := Rect2()
+var return_owner: Node2D
+var _returning := false
+var _turn_delay := -1.0
 
 var _used := false
 var _hit_ids: Array[int] = []
@@ -37,10 +46,25 @@ func _physics_process(delta: float) -> void:
 	if _used:
 		return
 
-	if homing_strength > 0.0:
-		var target := _find_nearest_enemy(360.0)
+	if _returning:
+		if not is_instance_valid(return_owner):
+			queue_free()
+			return
+		var target_pos := return_owner.global_position + Vector2(0, -34)
+		if global_position.distance_to(target_pos) <= speed * delta + 12.0:
+			queue_free()
+			return
+		direction = global_position.direction_to(target_pos)
+	elif is_instance_valid(return_owner):
+		if _turn_delay >= 0.0:
+			_turn_delay = maxf(0.0, _turn_delay - delta)
+		if _turn_delay == 0.0 or life <= delta or (bounds.has_area() and not bounds.grow(48).has_point(position)):
+			_turn_back()
+	elif homing_strength > 0.0:
+		var target := locked_target if is_instance_valid(locked_target) and not locked_target.is_queued_for_deletion() else _find_nearest_enemy(360.0)
 		if target:
-			var want := (target.global_position + Vector2(0.0, -32.0) - global_position).normalized()
+			var center: Vector2 = target._col.global_position if is_feather else target.global_position + Vector2(0, -32)
+			var want := global_position.direction_to(center)
 			direction = direction.lerp(want, clampf(homing_strength * delta, 0.0, 1.0)).normalized()
 
 	position += direction * speed * delta
@@ -77,6 +101,24 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
+func _turn_back() -> void:
+	_returning = true
+	damage = maxi(1, roundi(damage * 0.65))
+	can_split = false
+	split_homing = false
+	bounce_left = 0
+	pierce_left = 99
+	life = 2.0
+	speed *= 1.25
+	bullet_color = Color(0.98, 0.82, 0.42)
+	queue_redraw()
+	_hit_ids.clear()
+	direction = global_position.direction_to(return_owner.global_position + Vector2(0, -34))
+	# 在大体型目标内部折返时不会再次收到 area_entered。
+	for area in get_overlapping_areas():
+		_on_hit(area)
+
+
 func _find_nearest_enemy(max_dist: float) -> Node2D:
 	var best: Node2D = null
 	var best_d := max_dist
@@ -95,6 +137,12 @@ func _find_nearest_enemy(max_dist: float) -> Node2D:
 
 
 func _draw() -> void:
+	if is_feather:
+		draw_set_transform(Vector2.ZERO, direction.angle(), Vector2.ONE)
+		draw_line(Vector2(-42, 0), Vector2(7, 0), Color(bullet_color, 0.32), 5, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(-18,-6), Vector2(4,-4), Vector2(14,0), Vector2(-8,4)]), bullet_color)
+		draw_line(Vector2(-18, -3), Vector2(14, 0), Color.WHITE, 1.5, true)
+		return
 	if is_crescent:
 		var tex := _get_crescent_tex()
 		if tex:
@@ -141,7 +189,7 @@ func _draw() -> void:
 
 
 func _on_hit(other: Node) -> void:
-	if _used:
+	if _used or (_turn_delay >= 0.0 and not _returning):
 		return
 	if not other.has_method("take_damage"):
 		return
@@ -151,6 +199,8 @@ func _on_hit(other: Node) -> void:
 	_hit_ids.append(iid)
 
 	var final_dmg := damage
+	if hit_multiplier.is_valid():
+		final_dmg = roundi(damage * float(hit_multiplier.call(other)))
 	var is_crit := false
 	if RunState.crit_chance > 0.0 and randf() < RunState.crit_chance:
 		final_dmg = roundi(float(damage) * 1.75)
@@ -163,7 +213,11 @@ func _on_hit(other: Node) -> void:
 	Sfx.play("hit", -13.0)
 
 	if other.has_method("take_damage_ex"):
-		other.take_damage_ex(final_dmg, knockback_mult)
+		if not other.take_damage_ex(final_dmg, knockback_mult):
+			return
+		enemy_damaged.emit()
+		if is_arrow or is_feather:
+			arrow_hit.emit(other)
 	else:
 		other.take_damage(final_dmg)
 
@@ -179,7 +233,9 @@ func _on_hit(other: Node) -> void:
 	if split_homing:
 		_spawn_homing_dewdrops(iid)
 
-	if pierce_left > 0:
+	if is_instance_valid(return_owner) and not _returning:
+		_turn_delay = 0.12
+	elif pierce_left > 0:
 		pierce_left -= 1
 	else:
 		_used = true
@@ -194,6 +250,12 @@ func _spawn_split_needles(ignore_id: int) -> void:
 		var needle := duplicate() as Area2D
 		if not needle:
 			continue
+		needle.is_arrow = false
+		needle.is_feather = false
+		needle.is_skill = false
+		needle.hit_multiplier = Callable()
+		needle.locked_target = null
+		needle.homing_strength = 0.0
 		needle.direction = direction.rotated(ang_off)
 		needle.speed = speed * 1.1
 		needle.damage = split_dmg

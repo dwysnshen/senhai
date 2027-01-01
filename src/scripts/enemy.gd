@@ -911,9 +911,9 @@ func _trigger_hitstop(dur: float) -> void:
 	t.timeout.connect(func() -> void: Engine.time_scale = 1.0)
 
 
-func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
+func take_damage_ex(amount: int, knock_mult := 1.0) -> bool:
 	if _spawn_left > 0.0 or hp <= 0:
-		return
+		return false
 	var dmg := amount
 	var is_heavy := (amount >= 16 or knock_mult >= 1.4)
 	var hero_node := get_tree().get_first_node_in_group("hero") as Node2D
@@ -956,6 +956,7 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> void:
 			summon_requested.emit(s_b, global_position + Vector2(-120.0, 80.0))
 	if hp <= 0:
 		_die()
+	return dmg > 0
 
 
 func _die() -> void:

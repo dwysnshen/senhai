@@ -483,8 +483,8 @@ func _build_hud() -> void:
 	_boss_label.text = "☠ 第 1 层守卫 · 古树石傀儡"
 	_boss_label.visible = false
 
-	_toast = _make_label(hud, Vector2(240, 102), 18, Color(0.98, 0.95, 0.78))
-	_toast.size = Vector2(800, 32)
+	_toast = _make_label(hud, Vector2(502, 102), 16, Color(0.98, 0.95, 0.78))
+	_toast.size = Vector2(760, 32)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.visible = false
 
@@ -576,6 +576,23 @@ func _build_hud() -> void:
 
 	var hint := _make_label(hud, Vector2(24, 688), 15, Color(0.561, 0.702, 0.788, 0.9))
 	hint.text = "WASD 移动 · 鼠标瞄准 · 左键连射 · 右键/Q 专属技 · 空格冲刺 · E 晨露瓶 · R 重开 · ESC 菜单"
+	if RunState.selected_weapon == "forest_bow":
+		_update_bow_hint(hint)
+		RunState.build_changed.connect(_update_bow_hint.bind(hint))
+	if RunState.selected_weapon == "dew_wand":
+		var stance: Dictionary = RelicDB.WAND_STANCES[RunState.wand_stance]
+		var actions := "左键连射 · 右键/Q 扇形光羽"
+		if RunState.wand_stance == "orbit":
+			actions = "按住左键扩环，松开收环 · 右键/Q 原地展开星界"
+		elif RunState.wand_stance == "rain":
+			actions = "左键三发散射 · 右键/Q 七枚光羽"
+		hint.text = "%s · WASD 移动 · %s · 空格冲刺 · E 晨露瓶 · R 重开 · ESC 菜单" % [stance.name, actions]
+
+
+func _update_bow_hint(hint: Label) -> void:
+	var bow: Dictionary = RelicDB.BOW_STANCES[RunState.bow_stance]
+	var action: String = "连珠散射" if RunState.has_aspect("bow_rapid_volley") else bow.action
+	hint.text = "%s · 左键%s · 右键/Q %s · 空格冲刺 · E 晨露瓶 · R 重开 · ESC 菜单" % [bow.name, action, bow.skill]
 
 
 func _make_label(parent: Node, pos: Vector2, font_sz: int, col: Color) -> Label:
@@ -914,10 +931,15 @@ func _update_skill_hud() -> void:
 	if not _skill_label:
 		return
 	var wname: String = RunState.get_weapon_cfg().get("name", "晨露短杖")
+	if RunState.selected_weapon == "dew_wand" and RunState.wand_stance == "orbit":
+		wname = "星界展开"
+	elif RunState.selected_weapon == "forest_bow":
+		wname = RelicDB.BOW_STANCES[RunState.bow_stance].skill
 	var cd := 0.0
 	if _hero and _hero.has_method("skill_cooldown_left"):
 		cd = _hero.skill_cooldown_left()
-	var cd_str := "就绪 [右键/Q]" if cd <= 0.05 else ("冷却 %.1fs" % cd)
+	var ready_hint := "就绪" if RunState.selected_weapon in ["dew_wand", "forest_bow"] else "就绪 [右键/Q]"
+	var cd_str := ready_hint if cd <= 0.05 else ("冷却 %.1fs" % cd)
 	_skill_label.text = "%s · %s" % [wname, cd_str]
 
 
@@ -931,6 +953,8 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 		_history.append(rtype)
 
 	if clear_transient:
+		_hero.reset_wand()
+		_hero.reset_bow()
 		for child in _world.get_children():
 			if child != _hero and child != _chest_visual and child != _props_root and child != _doors_root:
 				child.queue_free()
@@ -1600,8 +1624,6 @@ func _open_forge_picker() -> void:
 	_hero.input_locked = true
 	_relic_picker_mode = "forge"
 	_pending_choices = choices
-	if _modal_title:
-		_modal_title.text = "★ 武器灵锻三选一（机制质变改造，点击或按 1 / 2 / 3）"
 	_populate_relic_cards()
 	_relic_modal.visible = true
 
@@ -1629,13 +1651,30 @@ func _open_relic_picker() -> void:
 	_relic_modal.visible = true
 
 
+func _can_reroll() -> bool:
+	if not _choosing_relic or RunState.rerolls_left <= 0:
+		return false
+	if _relic_picker_mode == "forge":
+		var pool := RelicDB.available_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects)
+		return pool.size() > _pending_choices.size()
+	return true
+
+
 func _populate_relic_cards() -> void:
+	_toast.visible = false
+	var count := _pending_choices.size()
+	if _relic_picker_mode == "forge":
+		match count:
+			1: _modal_title.text = "★ 武器灵锻 · 最后一项（点击或按 1 领取）"
+			2: _modal_title.text = "★ 武器灵锻二选一（点击或按 1 / 2）"
+			3: _modal_title.text = "★ 武器灵锻三选一（点击或按 1 / 2 / 3）"
 	if _reroll_btn:
-		_reroll_btn.visible = (RunState.rerolls_left > 0)
+		_reroll_btn.visible = _can_reroll()
 		_reroll_btn.text = "重骰刷新（剩余 %d 次）" % RunState.rerolls_left
 	for i in 3:
 		var btn := _relic_cards[i]
-		if i < _pending_choices.size():
+		if i < count:
+			btn.position.x = (_relic_modal.size.x - btn.size.x) * 0.5 + (i - (count - 1) * 0.5) * 302.0
 			var rid := _pending_choices[i]
 			var info: Dictionary = RelicDB.get_item(rid)
 			btn.visible = true
@@ -1673,13 +1712,24 @@ func _populate_relic_cards() -> void:
 			var desc_lbl := btn.get_node("DescLbl") as Label
 			if tag_lbl:
 				tag_lbl.text = ("★ [%s] " % rname if is_duo else "[%s] " % rname) + str(info["tag"])
+				if _picking_aspect and RunState.selected_weapon == "dew_wand":
+					tag_lbl.text = "灵锻 · %s" % RelicDB.WAND_STANCES[RunState.wand_stance].name
+				elif _picking_aspect and RunState.selected_weapon == "forest_bow":
+					tag_lbl.text = "灵锻 · %s" % RelicDB.BOW_STANCES[RunState.bow_stance].name
 				tag_lbl.add_theme_color_override("font_color", rcol)
 			if ico_rect:
 				ico_rect.texture = RelicDB.load_icon(info["icon"])
 			if name_lbl:
 				name_lbl.text = str(info["name"])
 			if desc_lbl:
+				desc_lbl.position.x = 56 if _picking_aspect else 32
+				desc_lbl.size.x = 164 if _picking_aspect else 212
 				desc_lbl.text = str(info["desc"])
+				if RunState.selected_weapon == "dew_wand" and RunState.wand_stance == "orbit":
+					desc_lbl.text = RelicDB.ORBIT_DESCRIPTIONS.get(rid, desc_lbl.text)
+				elif RunState.selected_weapon == "forest_bow":
+					var tips: Dictionary = RelicDB.BOW_ASPECT_TIPS[RunState.bow_stance]
+					desc_lbl.text = tips.get(rid, RelicDB.BOW_DESCRIPTIONS.get(rid, desc_lbl.text))
 		else:
 			btn.visible = false
 
@@ -2115,6 +2165,8 @@ func _on_enemy_died(kind: String, is_boss: bool) -> void:
 	SaveState.unlock_enemy(kind)
 	_alive -= 1
 	RunState.enemies_killed += 1
+	if RunState.selected_weapon == "forest_bow":
+		_hero._bow.gain(8)
 	if is_boss and not _ended:
 		_room_cleared = true
 		_alive = 0
@@ -2197,6 +2249,9 @@ func _on_player_died() -> void:
 
 func _finish_run(won: bool) -> void:
 	_ended = true
+	_hero.reset_wand()
+	_hero.reset_bow()
+	_hero.input_locked = true
 	if not _settled:
 		_settled = true
 		SaveState.bank_run_spores(RunState.spores, won)
@@ -2651,14 +2706,14 @@ func debug_jump_to(target: String) -> void:
 		_enter_stage(TOTAL_DEPTH, "boss", true)
 
 func _on_reroll_pressed() -> void:
-	if RunState.rerolls_left <= 0:
+	if not _can_reroll():
 		return
 	RunState.rerolls_left -= 1
 	Sfx.play("spore", -6.0)
 	if _relic_picker_mode == "starter":
 		_pending_choices = RelicDB.pick_starter_three(RunRNG.rng)
 	elif _relic_picker_mode == "forge":
-		_pending_choices = RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng)
+		_pending_choices = RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng, _pending_choices)
 	else:
 		var duos := RelicDB.eligible_duos(RunState.relics, RunState.faction_counts)
 		_pending_choices = RelicDB.pick_three(RunState.relics, RunRNG.rng, _cur_door_faction, duos, _merchant_intel_pool(), _floor_num)

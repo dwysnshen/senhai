@@ -22,6 +22,8 @@ const BASE_DASH_COOLDOWN := 0.8
 
 var selected_weapon := "forest_blade"
 var blade_stance := "default"
+var wand_stance := "default"
+var bow_stance := "falcon"
 var max_health := BASE_MAX_HEALTH
 var health := BASE_MAX_HEALTH
 var spores := 0
@@ -111,6 +113,8 @@ func reset_run() -> void:
 	enemies_killed = 0
 	run_elapsed = 0.0
 	blade_stance = SaveState.blade_stance
+	wand_stance = SaveState.wand_stance
+	bow_stance = SaveState.bow_stance
 	room_siphon_used = false
 	rerolls_left = 0
 	shop_discount = 1.0
@@ -174,6 +178,8 @@ func light_interval() -> float:
 
 func skill_cooldown() -> float:
 	var cd := float(get_weapon_cfg().get("skill_cd", 3.2))
+	if selected_weapon == "forest_bow":
+		cd = RelicDB.BOW_STANCES[bow_stance].get("cd", cd)
 	return maxf(1.0, cd * skill_cooldown_mult)
 
 

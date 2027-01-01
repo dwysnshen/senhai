@@ -27,6 +27,8 @@ var shrine_oaths: Dictionary = {}
 var max_oath_clear := 0
 # 森海太刀出发前形态（苍月 / 影鞘 / 裂月）
 var blade_stance := "default"
+var wand_stance := "default"
+var bow_stance := "falcon"
 # 跨场景临时标记（不落盘）：从结算页直达指定幕数追忆漫画
 var pending_comic_act := ""
 
@@ -89,6 +91,14 @@ func load_save() -> void:
 	shrine_oaths = so.duplicate() if typeof(so) == TYPE_DICTIONARY else {}
 	max_oath_clear = maxi(0, int(d.get("max_oath_clear", 0)))
 	blade_stance = str(d.get("blade_stance", "default"))
+	wand_stance = str(d.get("wand_stance", "default"))
+	if not RunState.RelicDB.WAND_STANCES.has(wand_stance):
+		wand_stance = "default"
+	RunState.wand_stance = wand_stance
+	bow_stance = str(d.get("bow_stance", "falcon"))
+	if not RunState.RelicDB.BOW_STANCES.has(bow_stance):
+		bow_stance = "falcon"
+	RunState.bow_stance = bow_stance
 	if not (blade_stance in ["default", "iai_sheath", "crescent_edge"]):
 		blade_stance = "default"
 	save_changed.emit()
@@ -116,6 +126,8 @@ func write_save() -> void:
 		"shrine_oaths": shrine_oaths,
 		"max_oath_clear": max_oath_clear,
 		"blade_stance": blade_stance,
+		"wand_stance": wand_stance,
+		"bow_stance": bow_stance,
 	}
 	var file := FileAccess.open(save_path(), FileAccess.WRITE)
 	if file:
@@ -261,19 +273,22 @@ func reroll_merchant_stock() -> bool:
 	return true
 
 
+func merchant_relic_refund() -> int:
+	if merchant_relic.is_empty():
+		return 0
+	return int(merchant_paid.get("relic", merchant_price(MERCHANT_RELIC_COST)))
+
+
 func toggle_merchant_relic(rid: String) -> bool:
+	var old_refund := merchant_relic_refund()
 	if merchant_relic == rid:
-		var refund := int(merchant_paid.get("relic", merchant_price(MERCHANT_RELIC_COST)))
-		spores_bank += refund
+		spores_bank += old_refund
 		merchant_relic = ""
 		merchant_paid.erase("relic")
 		write_save()
 		save_changed.emit()
 		return true
 	var cost := merchant_price(MERCHANT_RELIC_COST)
-	var old_refund := 0
-	if not merchant_relic.is_empty():
-		old_refund = int(merchant_paid.get("relic", cost))
 	if spores_bank + old_refund < cost:
 		return false
 	spores_bank = spores_bank + old_refund - cost
@@ -428,6 +443,22 @@ func record_oath_clear(lv: int) -> void:
 		max_oath_clear = lv
 		write_save()
 		save_changed.emit()
+
+
+func cycle_bow_stance() -> void:
+	var order := RunState.RelicDB.BOW_STANCES.keys()
+	bow_stance = order[(order.find(bow_stance) + 1) % order.size()]
+	RunState.bow_stance = bow_stance
+	write_save()
+	save_changed.emit()
+
+
+func cycle_wand_stance() -> void:
+	var order := RunState.RelicDB.WAND_STANCES.keys()
+	wand_stance = order[(order.find(wand_stance) + 1) % order.size()]
+	RunState.wand_stance = wand_stance
+	write_save()
+	save_changed.emit()
 
 
 func cycle_blade_stance() -> String:

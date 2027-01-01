@@ -17,6 +17,7 @@ func _ready() -> void:
 		_players.append(p)
 
 	_streams["shoot"] = _make_sweep(0.075, 760.0, 380.0, 0.24, false)
+	_streams["bow_release"] = _make_sweep(0.16, 1450.0, 420.0, 0.30, false)
 	_streams["hit"] = _make_sweep(0.055, 280.0, 110.0, 0.28, false)
 	_streams["hurt"] = _make_sweep(0.16, 190.0, 75.0, 0.40, true)
 	_streams["dash"] = _make_sweep(0.11, 320.0, 620.0, 0.22, true)

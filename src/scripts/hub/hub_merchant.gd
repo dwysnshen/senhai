@@ -19,6 +19,7 @@ var _modal: Control
 var _bank_lbl: Label
 var _discount_lbl: Label
 var _summary_lbl: Label
+var _refund_relic_btn: Button
 var _relic_box: VBoxContainer
 var _supply_box: VBoxContainer
 var _intel_btn: Button
@@ -134,8 +135,8 @@ func _build_modal() -> void:
 	left_card.add_child(port)
 
 	var quote := Label.new()
-	quote.position = Vector2(16, 274)
-	quote.size = Vector2(204, 72)
+	quote.position = Vector2(16, 268)
+	quote.size = Vector2(204, 48)
 	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	quote.text = "「亮晶晶的孢子换出门补给——出发前都能原价退回哦！」"
 	quote.add_theme_font_size_override("font_size", 13)
@@ -143,12 +144,25 @@ func _build_modal() -> void:
 	left_card.add_child(quote)
 
 	_summary_lbl = Label.new()
-	_summary_lbl.position = Vector2(16, 356)
-	_summary_lbl.size = Vector2(204, 108)
+	_summary_lbl.position = Vector2(16, 318)
+	_summary_lbl.size = Vector2(204, 96)
 	_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary_lbl.add_theme_font_size_override("font_size", 13)
 	_summary_lbl.add_theme_color_override("font_color", Color(0.961, 0.78, 0.42))
 	left_card.add_child(_summary_lbl)
+
+	# 退回入口跟随备战记录，即使刷新后货架上已没有这件遗物。
+	_refund_relic_btn = Button.new()
+	_refund_relic_btn.position = Vector2(16, 426)
+	_refund_relic_btn.size = Vector2(204, 36)
+	_refund_relic_btn.add_theme_font_size_override("font_size", 14)
+	_refund_relic_btn.focus_mode = Control.FOCUS_NONE
+	UiTheme.style_button(_refund_relic_btn, "gold")
+	_refund_relic_btn.pressed.connect(func() -> void:
+		if not SaveState.merchant_relic.is_empty():
+			_toggle_relic(SaveState.merchant_relic)
+	)
+	left_card.add_child(_refund_relic_btn)
 
 	# 左栏：开局契约遗物（1/3）
 	var col1 := Panel.new()
@@ -254,6 +268,13 @@ func open() -> void:
 	refresh()
 
 
+func _toggle_relic(rid: String) -> void:
+	if SaveState.toggle_merchant_relic(rid):
+		Sfx.play("relic", -8.0)
+		refresh()
+		_notify_refresh()
+
+
 func refresh() -> void:
 	if not _modal:
 		return
@@ -261,7 +282,9 @@ func refresh() -> void:
 	_discount_lbl.text = "★ 寻幽 85 折生效" if SaveState.light_lv >= 4 else ""
 
 	var sum_lines: Array[String] = ["已备战："]
-	if not SaveState.merchant_relic.is_empty():
+	_refund_relic_btn.visible = not SaveState.merchant_relic.is_empty()
+	if _refund_relic_btn.visible:
+		_refund_relic_btn.text = "退回遗物（返还 %d 孢子）" % SaveState.merchant_relic_refund()
 		sum_lines.append("• 遗物：" + str(RelicDB.get_item(SaveState.merchant_relic).get("name", SaveState.merchant_relic)))
 	for sid in SaveState.merchant_supplies:
 		for sdef in SUPPLY_DEFS:
@@ -283,19 +306,12 @@ func refresh() -> void:
 		b.custom_minimum_size = Vector2(244, 102)
 		b.focus_mode = Control.FOCUS_NONE
 		var rname := str(info.get("name", rid))
-		var rdesc := str(info.get("short", info.get("desc", "")))
-		if rdesc.length() > 26:
-			rdesc = rdesc.substr(0, 26) + "…"
+		var rdesc := str(info.get("desc", ""))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.text = "%s\n%s\n[%s]" % [rname, rdesc, "已备战 · 点击退回" if owned_pick else ("%d 孢子购买" % rcost)]
 		b.add_theme_font_size_override("font_size", 13)
 		UiTheme.style_button(b, "gold" if owned_pick else "cyan")
-		var r_copy := rid
-		b.pressed.connect(func() -> void:
-			if SaveState.toggle_merchant_relic(r_copy):
-				Sfx.play("relic", -8.0)
-				refresh()
-				_notify_refresh()
-		)
+		b.pressed.connect(_toggle_relic.bind(rid))
 		_relic_box.add_child(b)
 
 	var rrcost := SaveState.merchant_price(SaveState.MERCHANT_REROLL_COST)

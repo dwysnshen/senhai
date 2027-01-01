@@ -34,8 +34,8 @@ const WEAPONS := {
 	},
 	"forest_bow": {
 		"name": "森林长弓",
-		"role": "蓄力狙击",
-		"desc": "左键：拉弓蓄力贯穿箭（蓄力移速 45%）\n右键：扇形 7 枚光箭齐射（CD 3.6s）",
+		"role": "灵鹰契约",
+		"desc": "左键射箭，与常驻灵鹰并肩作战。右键指挥灵鹰攻击指定区域。",
 		"damage": 14,
 		"fire_rate": 2.3,
 		"speed": 780.0,
@@ -47,6 +47,19 @@ const WEAPONS := {
 		"radius": 6.4,
 		"is_bow": true,
 	},
+}
+
+const ORBIT_CONTACT_BONUS := 4
+const WAND_STANCES := {
+	"default": {"name": "晨露", "role": "走射", "desc": "左键光弹连射 · 右键扇形释放 5 枚光羽"},
+	"rain": {"name": "星雨", "role": "散射", "desc": "左键三发散射，单弹伤害 45%，攻速降低 15% · 右键扇形释放 7 枚光羽"},
+	"orbit": {"name": "灵环", "role": "控环", "desc": "灵球自动旋转，接触造成伤害。按住左键扩环，松开收环。右键在脚下展开固定星界，持续 3 秒。"},
+}
+
+const BOW_STANCES := {
+	"falcon": {"name": "猎鹰", "role": "协战", "skill": "灵鹰旋舞", "cd": 5.0, "action": "按住连射", "desc": "按住左键连射，命中猎心印增伤并加快灵鹰追击。右键灵鹰旋舞，持续攻击指定区域。"},
+	"tamer": {"name": "驭灵", "role": "召唤", "skill": "群星之令", "action": "按住引导集火", "desc": "灵鹰自主主攻。按住左键发射灵羽箭，指挥集火并提升鹰速。右键群星之令，连续俯冲三次。"},
+	"default": {"name": "逐星", "role": "狙击", "skill": "鹰眼锁定", "action": "蓄满金光时松弦", "desc": "左键蓄力，金光时松弦触发完美射击。满蓄箭重创灵鹰标出的弱点。右键鹰眼锁定，标记区域并加快蓄力。"},
 }
 
 const BLADE_STANCES := {
@@ -407,7 +420,7 @@ const WEAPON_ASPECTS := {
 		"name": "连射蓄压",
 		"weapon": "dew_wand",
 		"tag": "灵锻机制 · 晨露长杖",
-		"desc": "持续射击每次命中叠加 +7% 攻速（最高 +70% 攻速，停火 1.2s 后衰减）",
+		"desc": "普攻光弹每次命中敌人攻速 +7%，最多 10 层。连续 1.2 秒未命中清空层数。",
 		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
 		"is_aspect": true,
 	},
@@ -419,31 +432,106 @@ const WEAPON_ASPECTS := {
 		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
 		"is_aspect": true,
 	},
+	"wand_echo": {
+		"name": "星辉回响", "weapon": "dew_wand", "is_aspect": true,
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "每普攻 8 次，向瞄准方向额外释放 5 枚光羽，造成技能光羽 60% 的伤害。",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+	},
+	"wand_return": {
+		"name": "潮汐回流", "weapon": "dew_wand", "is_aspect": true,
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "普攻光弹命中或飞至尽头后返回希露，回程穿过敌人造成 65% 伤害，不再分裂。",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+	},
+	"wand_tracks": {
+		"name": "万象星轨", "weapon": "dew_wand", "is_aspect": true,
+		"tag": "灵锻机制 · 晨露长杖",
+		"desc": "右键光羽先环绕自身 1.5 秒，撞伤敌人，随后自动追踪附近敌人。",
+		"icon": "res://assets/smoke/weapons/weapon_dew_wand.png",
+	},
 	"bow_rapid_volley": {
-		"name": "疾风连珠",
-		"weapon": "forest_bow",
+		"name": "疾风连珠", "weapon": "forest_bow", "is_aspect": true,
 		"tag": "灵锻机制 · 森林长弓",
-		"desc": "取消慢速蓄力，按住左键极速连射 3 支扇形半蓄力箭（1.25x 伤害）",
+		"desc": "按住左键自动散射三箭。逐星每四轮完美射击，猎鹰与驭灵加快灵鹰追击。",
 		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
-		"is_aspect": true,
 	},
 	"bow_star_pierce": {
-		"name": "贯星重矢",
-		"weapon": "forest_bow",
+		"name": "贯星重矢", "weapon": "forest_bow", "is_aspect": true,
 		"tag": "灵锻机制 · 森林长弓",
-		"desc": "蓄力速度提升 20%，满蓄箭矢体型翻倍、无限穿透且伤害再 +45%",
+		"desc": "蓄力缩短 20%，贯星箭伤害 +45%、无限贯穿，命中印记引发冲击。连珠每轮强化一箭。",
 		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
-		"is_aspect": true,
 	},
-	"bow_backflip": {
-		"name": "后跳散射",
-		"weapon": "forest_bow",
+	"bow_hunt": {
+		"name": "狩猎共鸣", "weapon": "forest_bow", "is_aspect": true,
 		"tag": "灵锻机制 · 森林长弓",
-		"desc": "右键 7 箭齐射时轻盈向后跃步（带无敌帧）并立刻重置冲刺冷却",
+		"desc": "人鹰交替命中同一敌人，集满三片羽毛，自动发动追踪穿心箭与灵鹰俯冲。",
 		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
-		"is_aspect": true,
+	},
+	"bow_rain": {
+		"name": "苍羽风暴", "weapon": "forest_bow", "is_aspect": true,
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "人鹰命中召唤持续 1.5 秒的羽刃风暴，每 0.3 秒造成范围伤害。冷却 2.5 秒。",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
+	},
+	"bow_twin": {
+		"name": "双生灵契", "weapon": "forest_bow", "is_aspect": true,
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "召唤月白灵鹰，远程发射追踪羽刃，优先分攻并响应指挥。伤害为主鹰的 60%。",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
+	},
+	"bow_awaken": {
+		"name": "翠羽觉醒", "weapon": "forest_bow", "is_aspect": true,
+		"tag": "灵锻机制 · 森林长弓",
+		"desc": "命中与击杀积累共鸣。满槽觉醒 6 秒，灵鹰攻速 +60%，追加两枚追踪羽刃，移速 +10%。",
+		"icon": "res://assets/smoke/weapons/weapon_forest_bow.png",
 	},
 }
+
+# 架势改变攻击方式时，在选卡现场说明本局实际效果。
+const BOW_DESCRIPTIONS := {
+	"twin_leaf": "每轮多射一箭，灵鹰普攻追加一枚 40% 羽刃。伤害 -12%。",
+	"gold_prism": "箭矢、主鹰俯冲和月白鹰普攻命中后分裂两枚 45% 光刺。",
+	"aqua_bubble": "冲刺留下水泡。箭矢、羽刃和右键指挥的灵鹰可提前引爆。",
+	"amber_lens": "人鹰攻速 +16%，全武器伤害 +10%。",
+	"tide_hourglass": "指挥技能冷却 -22%，人鹰攻速 +10%。",
+}
+const BOW_ASPECT_TIPS := {
+	"default": {
+		"bow_star_pierce": "蓄力缩短 20%，贯星箭伤害 +45%、无限贯穿。命中弱点引发冲击，完美射击扩大范围。",
+		"bow_rapid_volley": "取消蓄力，按住连射三箭，每四轮完美射击。搭配贯星时每轮强化一箭。",
+		"bow_hunt": "人鹰交替命中集满三羽，穿心箭与俯冲合击。完美射击多积一羽。",
+		"bow_rain": "人鹰命中召唤 1.5 秒羽刃风暴，冷却 2.5 秒。贯穿多个目标扩大范围。",
+	},
+	"falcon": {
+		"bow_star_pierce": "贯星箭伤害 +45%、无限贯穿，命中印记引发冲击。每轮命中追加一次直线俯冲。",
+		"bow_rapid_volley": "按住高速连射三箭，每轮命中加快灵鹰追击。搭配贯星时每轮强化一箭。",
+		"bow_hunt": "人鹰交替命中集满三羽，穿心箭与俯冲合击，刷新主鹰普攻。",
+		"bow_rain": "人鹰命中召唤 1.5 秒羽刃风暴，冷却 2.5 秒。灵鹰旋舞可延长 0.6 秒。",
+	},
+	"tamer": {
+		"bow_star_pierce": "每四轮射出贯星箭，伤害 +45%、无限贯穿，并召唤贯穿强袭。搭配连珠每轮强化一箭。",
+		"bow_rapid_volley": "按住连射三箭，持续集火大幅提升灵鹰攻速。搭配贯星时每轮强化一箭。",
+		"bow_hunt": "人鹰交替命中集满三羽，穿心箭与俯冲合击，灵鹰短暂提速。",
+		"bow_rain": "人鹰命中召唤持续 1.5 秒的羽刃风暴，缓慢追踪敌人。冷却 2.5 秒。",
+	},
+}
+
+const ORBIT_DESCRIPTIONS := {
+	"dewdrop": "全武器伤害 +18%，灵环最大半径 +12%。",
+	"twin_leaf": "主环增加 1 枚灵球，伤害 -12%。",
+	"gold_prism": "攻击灵球命中后分裂 2 枚光刺，单枚伤害 45%。",
+	"amber_lens": "灵环转速 +16%，全武器伤害 +10%。",
+	"tide_hourglass": "专属技冷却 -22%，灵环转速 +10%。",
+	"aqua_bubble": "冲刺留下水泡，1 秒后或被灵球、光弹扫过时爆裂。",
+	"wand_split_homing": "攻击灵球命中溅射 2 枚追踪露珠，单枚伤害 55%。每球冷却 0.5 秒。",
+	"wand_overdrive": "攻击灵球命中后转速 +7%，最多 10 层。连续 1.2 秒未命中清空。",
+	"wand_orbit_feathers": "星界冷却 -25%，施放时额外召唤 3 枚逆转护体球，消弹并撞伤敌人，持续 3.5 秒。",
+	"wand_echo": "主环每旋转 2 圈，若期间命中过敌人，向四周发射 8 枚光羽，单枚伤害 60%。",
+	"wand_return": "扩至最大半径的 75% 后松开，收环伤害 +65%，完全收回时引发近身爆炸。",
+	"wand_tracks": "新增 2 枚反向旋转的攻击灵球，轨道半径为主环的 60%，伤害为主球的 70%。",
+}
+
 
 static func get_item(rid: String) -> Dictionary:
 	if RELICS.has(rid):
@@ -590,18 +678,22 @@ static func _shuffle(arr: Array[String], rng: RandomNumberGenerator) -> void:
 		arr[j] = tmp
 
 
-static func pick_weapon_aspects(wid: String, owned_aspects: Array[String], rng: RandomNumberGenerator) -> Array[String]:
+static func available_weapon_aspects(wid: String, owned_aspects: Array[String]) -> Array[String]:
 	var pool: Array[String] = []
 	for key in WEAPON_ASPECTS.keys():
 		if owned_aspects.has(key):
 			continue
 		if str(WEAPON_ASPECTS[key].get("weapon", "")) == wid:
 			pool.append(str(key))
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp: String = pool[i]
-		pool[i] = pool[j]
-		pool[j] = tmp
+	return pool
+
+
+static func pick_weapon_aspects(wid: String, owned_aspects: Array[String], rng: RandomNumberGenerator, previous: Array[String] = []) -> Array[String]:
+	var pool := available_weapon_aspects(wid, owned_aspects)
+	_shuffle(pool, rng)
 	if pool.size() > 3:
+		# 重骰至少展示一项新灵锻，避免只改变原来三张卡的顺序。
+		if previous.has(pool[0]) and previous.has(pool[1]) and previous.has(pool[2]):
+			pool[rng.randi_range(0, 2)] = pool[3]
 		pool.resize(3)
 	return pool

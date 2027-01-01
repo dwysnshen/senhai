@@ -409,7 +409,12 @@ func _build_hud() -> void:
 	UiTheme.style_button(_stance_btn, "cyan")
 	_stance_btn.focus_mode = Control.FOCUS_NONE
 	_stance_btn.pressed.connect(func() -> void:
-		SaveState.cycle_blade_stance()
+		if RunState.selected_weapon == "dew_wand":
+			SaveState.cycle_wand_stance()
+		elif RunState.selected_weapon == "forest_bow":
+			SaveState.cycle_bow_stance()
+		elif RunState.selected_weapon == "forest_blade":
+			SaveState.cycle_blade_stance()
 		_refresh_all()
 	)
 	hud_layer.add_child(_stance_btn)
@@ -771,12 +776,15 @@ func _refresh_all() -> void:
 		var cur: Dictionary = RelicDB.WEAPONS[cur_id]
 		_hud_weapon_lbl.text = str(cur["name"])
 		if _stance_btn:
-			var is_blade := (cur_id == "forest_blade")
-			_stance_btn.visible = is_blade
-			if is_blade:
-				var s_info: Dictionary = RelicDB.BLADE_STANCES.get(SaveState.blade_stance, RelicDB.BLADE_STANCES["default"])
-				_stance_btn.text = "形态：%s（%s）" % [str(s_info["name"]), str(s_info["role"])]
-				_stance_btn.tooltip_text = str(s_info["desc"])
+			var stance: Dictionary = {}
+			match cur_id:
+				"dew_wand": stance = RelicDB.WAND_STANCES[SaveState.wand_stance]
+				"forest_bow": stance = RelicDB.BOW_STANCES[SaveState.bow_stance]
+				"forest_blade": stance = RelicDB.BLADE_STANCES[SaveState.blade_stance]
+			_stance_btn.visible = not stance.is_empty()
+			if _stance_btn.visible:
+				_stance_btn.text = "形态：%s（%s）" % [stance.name, stance.role]
+				_stance_btn.tooltip_text = stance.desc
 		var wtex := _load_tex("res://assets/smoke/weapons/weapon_%s.png" % cur_id)
 		if wtex:
 			_hud_weapon_icon.texture = wtex
@@ -789,6 +797,18 @@ func _refresh_all() -> void:
 				_portrait_stat_chips[1].text = "%s %s/s" % ["攻速" if is_melee else "射速", str(float(cur["fire_rate"]))]
 				_portrait_stat_chips[2].text = "专属技 %.1fs" % float(cur["skill_cd"])
 			_portrait_flavor_label.text = str(WEAPON_FLAVOR.get(cur_id, ""))
+			if cur_id == "forest_bow" and _portrait_stat_chips.size() >= 3:
+				_portrait_weapon_label.text += " · " + RelicDB.BOW_STANCES[SaveState.bow_stance].name
+				_portrait_stat_chips[0].text = "基础 %d" % int(cur.damage)
+				_portrait_stat_chips[1].text = RelicDB.BOW_STANCES[SaveState.bow_stance].role
+				_portrait_stat_chips[2].text = "专属技 %.1fs" % RelicDB.BOW_STANCES[SaveState.bow_stance].get("cd", cur.skill_cd)
+			if cur_id == "dew_wand" and _portrait_stat_chips.size() >= 3:
+				if SaveState.wand_stance == "rain":
+					_portrait_stat_chips[0].text = "散射 ×3"
+					_portrait_stat_chips[1].text = "射速 %.2f/s" % (float(cur.fire_rate) * 0.85)
+				elif SaveState.wand_stance == "orbit":
+					_portrait_stat_chips[0].text = "直击 %d" % (int(cur.damage) + RelicDB.ORBIT_CONTACT_BONUS)
+					_portrait_stat_chips[1].text = "灵球 ×3"
 
 	for wid in _ground_weapons.keys():
 		var wv: GroundWeaponVisual = _ground_weapons[wid]
