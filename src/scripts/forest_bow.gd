@@ -244,24 +244,21 @@ func _perch() -> Vector2:
 	return global_position + Vector2(-54 * _facing, -115 + sin(_clock * 3.8) * 5)
 
 
-func _damage(e: Node2D, mult: float, shadow := false, skill := false) -> bool:
+func _damage(e: Node2D, mult: float, shadow := false, source: int = RunState.Source.EFFECT, special := false) -> bool:
 	var crit := RunState.crit_chance > 0 and randf() < RunState.crit_chance
 	var amount := maxi(1, roundi(RunState.light_damage() * mult * (1.75 if crit else 1.0)))
 	var gen := _generation
-	if not e.take_damage_ex(amount, 0.65) or gen != _generation:
+	if not e.take_damage_ex(amount, 0.65, source, "", special, int(crit)) or gen != _generation:
 		return false
 	if shadow and RunState.has_relic("void_spores") and _alive(e):
 		e.add_void_stack(1)
-	if skill and RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
-		RunState.room_siphon_used = true
-		RunState.grant_shield(1)
 	return gen == _generation
 
 
-func _blast(pos: Vector2, radius: float, mult: float, skip = null, shadow := false) -> void:
+func _blast(pos: Vector2, radius: float, mult: float, skip = null, shadow := false, source: int = RunState.Source.EFFECT, special := false) -> void:
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if e != skip and _alive(e) and pos.distance_to(e._col.global_position) <= radius + e._hit_radius:
-			_damage(e, mult, shadow)
+			_damage(e, mult, shadow, source, special)
 
 
 func _sweep(pos: Vector2, dir: Vector2) -> void:
@@ -275,7 +272,7 @@ func _sweep(pos: Vector2, dir: Vector2) -> void:
 				_damage(e, 0.75)
 
 
-func _feather(origin: Vector2, target: Node2D, mult: float, tint: Color, direct := false, offset := 0.0, skill := false) -> void:
+func _feather(origin: Vector2, target: Node2D, mult: float, tint: Color, direct := false, offset := 0.0, skill := false, source: int = RunState.Source.EAGLE) -> void:
 	var p := PROJECTILE.instantiate()
 	p.global_position = origin
 	p.direction = origin.direction_to(target._col.global_position).rotated(offset)
@@ -285,14 +282,15 @@ func _feather(origin: Vector2, target: Node2D, mult: float, tint: Color, direct 
 	p.locked_target = target
 	p.homing_strength = 10.0
 	p.is_feather = true
+	p.damage_source = RunState.Source.MOON if direct else source
 	p.is_skill = skill
 	p.damage = maxi(1, roundi(RunState.light_damage() * mult))
 	p.bullet_color = tint
 	p.knockback_mult = 0.38
+	p.can_split = RunState.has_relic("gold_prism")
+	p.applies_void = RunState.has_relic("void_spores")
 	if direct:
-		p.can_split = RunState.has_relic("gold_prism")
-		p.applies_void = RunState.has_relic("void_spores")
-		p.arrow_hit.connect(_moon_hit.bind(_generation, mult))
+		p.arrow_hit.connect(_moon_hit.bind(_generation, mult, skill))
 	# 觉醒追击可能从 Area2D 的命中回调发起，等待物理查询结束。
 	if Engine.is_in_physics_frame():
 		_add_feather.call_deferred(p, _generation)
@@ -307,11 +305,11 @@ func _add_feather(p: Area2D, gen: int) -> void:
 		p.queue_free()
 
 
-func _moon_hit(e: Node2D, gen: int, mult: float) -> void:
+func _moon_hit(e: Node2D, gen: int, mult: float, special := false) -> void:
 	if gen != _generation:
 		return
 	_eagle_hit(e)
-	_blast(e._col.global_position, 74, mult * 0.35, e)
+	_blast(e._col.global_position, 74, mult * 0.35, e, false, RunState.Source.MOON, special)
 
 
 func _eagle_hit(e: Node2D) -> void:
@@ -320,27 +318,30 @@ func _eagle_hit(e: Node2D) -> void:
 	_alternate(e, true)
 	if awake > 0 and stance == "falcon" and _follow_cd <= 0 and _alive(e):
 		_follow_cd = 0.45
-		_feather(hero.hurt_center(), e, 0.55, GOLD)
+		_feather(hero.hurt_center(), e, 0.55, GOLD, false, 0.0, false, RunState.Source.HERO)
 
 
-func _extras(origin: Vector2, target: Node2D, power: float, tint: Color) -> void:
+func _extras(origin: Vector2, target: Node2D, power: float, tint: Color, source: int = RunState.Source.EAGLE) -> void:
 	for i in RunState.extra_projectiles:
-		_feather(origin, target, power * 0.4, tint, false, 0.35)
+		_feather(origin, target, power * 0.4, tint, false, 0.35, false, source)
 	if awake > 0:
 		for side in [-1, 1]:
-			_feather(origin, target, power * 0.3, GOLD, false, side * 0.65)
+			_feather(origin, target, power * 0.3, GOLD, false, side * 0.65, false, source)
 
 
 func _dive(e: Node2D) -> void:
 	var power := _power()
 	var pos: Vector2 = e._col.global_position
-	if not _damage(e, power, true):
+	if not _damage(e, power, true, RunState.Source.EAGLE):
 		return
 	_eagle_hit(e)
 	_extras(pos - _from.direction_to(pos) * 42, e, power, JADE)
 	if RunState.has_relic("gold_prism"):
+		RunState.record_trigger("gold_prism")
 		for side in [-1, 1]:
 			var spike := PROJECTILE.instantiate()
+			spike.damage_source = RunState.Source.EAGLE
+			spike.effect_id = "gold_prism"
 			spike.direction = _from.direction_to(pos).rotated(side * 0.52)
 			spike.global_position = pos + spike.direction * 10
 			spike._hit_ids.append(e.get_instance_id())
@@ -350,7 +351,7 @@ func _dive(e: Node2D) -> void:
 			spike.applies_void = RunState.has_relic("duo_gold_void")
 			get_tree().current_scene.add_child(spike)
 	if stance == "tamer" and awake > 0:
-		_blast(pos, 100, power, e)
+		_blast(pos, 100, power, e, false, RunState.Source.EAGLE)
 	Sfx.play("hit", -12)
 
 func command(point: Vector2) -> void:
@@ -388,7 +389,7 @@ func _pulse() -> void:
 		if not _alive(e) or _to.distance_to(e._col.global_position) > radius + e._hit_radius:
 			continue
 		var allow: bool = not _marks.has(e) or _clock >= _marks[e].void_at
-		if not _damage(e, mult, allow, true):
+		if not _damage(e, mult, allow, RunState.Source.EAGLE, true):
 			continue
 		if not _command_hit:
 			_command_hit = true
@@ -404,6 +405,13 @@ func _pulse() -> void:
 			_feather(moon, target, mult * (1.2 if stance == "falcon" else 0.6), MOON, true, 0.0, true)
 
 
+func _detonate_along(old: Vector2) -> void:
+	for bubble in get_tree().get_nodes_in_group("water_bubble"):
+		var p: Vector2 = bubble.global_position
+		if Geometry2D.get_closest_point_to_segment(p, old, bird).distance_to(p) <= 34:
+			bubble.trigger_detonate(true)
+
+
 func _command_flight() -> void:
 	var old := bird
 	var t := _flight_time
@@ -416,10 +424,7 @@ func _command_flight() -> void:
 		bird = _to + Vector2(sin(phase * TAU) * 115, -sin(phase * PI) * 130)
 	else:
 		bird = _to
-	for bubble in get_tree().get_nodes_in_group("water_bubble"):
-		var p: Vector2 = bubble.global_position
-		if Geometry2D.get_closest_point_to_segment(p, old, bird).distance_to(p) <= 34:
-			bubble.trigger_detonate(true)
+	_detonate_along(old)
 	var total := 8 if stance == "falcon" else (3 if stance == "tamer" else 1)
 	var interval := 0.25 if stance == "falcon" else 0.36
 	while _pulses < total and t >= 0.2 + _pulses * interval:
@@ -456,7 +461,7 @@ func _fly(delta: float) -> void:
 			if target:
 				_moon_cd = _interval()
 				_feather(moon, target, _power() * 0.6, MOON, true)
-				_extras(moon, target, _power() * 0.6, MOON)
+				_extras(moon, target, _power() * 0.6, MOON, RunState.Source.MOON)
 			else:
 				_moon_cd = 0.1
 	match flight:
@@ -468,7 +473,9 @@ func _fly(delta: float) -> void:
 				_cool = 0.1
 				return
 			var t := minf(1, _flight_time / 0.22)
+			var old := bird
 			bird = _from.lerp(_prey._col.global_position, t) + Vector2.UP * sin(t * PI) * 56
+			_detonate_along(old)
 			if t >= 1:
 				_dive(_prey)
 				_return_home()

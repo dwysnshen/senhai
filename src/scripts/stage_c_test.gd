@@ -122,6 +122,7 @@ var _ripple_cd := 0.0
 
 var _alive := 0
 var _ended := false
+var _boss_elapsed := 0.0
 var _settled := false
 var _choosing_relic := false
 var _picking_aspect := false
@@ -156,8 +157,8 @@ var _relic_strip: HBoxContainer
 var _res_banner: Panel
 var _res_banner_lbl: Label
 var _res_banner_left := 0.0
-var _end_stats_lbl: Label
-var _end_build_lbl: Label
+const RunReport := preload("res://scripts/run_report.gd")
+var _report: RunReport
 var _end_panel: Control
 var _end_comic_btn: Button
 var _end_comic_act := ""
@@ -181,9 +182,21 @@ var _relic_picker_mode := "relic"
 
 func _ready() -> void:
 	RunState.reset_run()
-	RunState.apply_merchant_loadout()
+	var setup := RunState.debug_setup
+	if setup.is_empty():
+		RunState.apply_merchant_loadout()
+	else:
+		RunState.set_weapon(setup.weapon)
+		match setup.weapon:
+			"forest_blade": RunState.blade_stance = setup.stance
+			"forest_bow": RunState.bow_stance = setup.stance
+			"dew_wand": RunState.wand_stance = setup.stance
+		for aspect in setup.aspects:
+			RunState.add_aspect(aspect)
+		for rid in setup.relics:
+			RunState.add_relic(rid)
 	RunState.apply_shrine_oaths()
-	RunRNG.begin_run(int(Time.get_unix_time_from_system()) & 0x7FFFFFFF)
+	RunRNG.begin_run(int(setup.get("seed", int(Time.get_unix_time_from_system()) & 0x7FFFFFFF)))
 	InputRouter.testing = false
 	_layer_pool = "forgotten_road" if RunRNG.rng.randf() < 0.6 else "mist_shoals"
 
@@ -242,7 +255,21 @@ func _ready() -> void:
 	RunState.relics_changed.connect(_refresh_hud)
 	RunState.player_died.connect(_on_player_died)
 
-	_enter_stage(1, "start", false)
+	if setup.is_empty():
+		_enter_stage(1, "start", false)
+	else:
+		_starter_picked = true
+		debug_room(setup.floor_num, setup.room)
+		var badge := Label.new()
+		badge.position = Vector2(846, 688)
+		badge.size = Vector2(410, 22)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.text = "调试局  ·  不计进度    种子 %d    [=] 工具" % RunRNG.current_seed
+		badge.add_theme_font_size_override("font_size", 14)
+		badge.add_theme_color_override("font_color", Color("ffd584"))
+		badge.add_theme_constant_override("outline_size", 5)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_relic_modal.get_parent().add_child(badge)
 
 
 func _build_layers() -> void:
@@ -502,49 +529,23 @@ func _build_hud() -> void:
 	_end_panel.add_child(end_dim)
 
 	var end_bg := Panel.new()
-	end_bg.position = Vector2(240, 130)
-	end_bg.size = Vector2(800, 460)
+	end_bg.position = Vector2(116, 78)
+	end_bg.size = Vector2(1048, 564)
 	end_bg.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.96, Color(0.910, 0.635, 0.294, 0.76), 14, 2))
 	_end_panel.add_child(end_bg)
 	_attach_ornament(end_bg, Color(0.961, 0.753, 0.396, 0.88), 18.0, true)
 
-	var end_left_card := Panel.new()
-	end_left_card.position = Vector2(268, 214)
-	end_left_card.size = Vector2(360, 266)
-	end_left_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.84, Color(0.28, 0.56, 0.64, 0.56), 10, 1))
-	_end_panel.add_child(end_left_card)
-	_attach_ornament(end_left_card, Color(0.498, 0.890, 0.878, 0.72), 10.0, true)
-
-	var end_right_card := Panel.new()
-	end_right_card.position = Vector2(652, 214)
-	end_right_card.size = Vector2(360, 266)
-	end_right_card.add_theme_stylebox_override("panel", UiTheme.make_panel_box(0.84, Color(0.910, 0.635, 0.294, 0.50), 10, 1))
-	_end_panel.add_child(end_right_card)
-	_attach_ornament(end_right_card, Color(0.961, 0.753, 0.396, 0.75), 10.0, true)
-
 	_banner = Label.new()
-	_banner.position = Vector2(270, 166)
-	_banner.size = Vector2(740, 44)
+	_banner.position = Vector2(150, 101)
+	_banner.size = Vector2(980, 44)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45))
 	_banner.add_theme_font_size_override("font_size", 28)
 	_end_panel.add_child(_banner)
 
-	_end_stats_lbl = Label.new()
-	_end_stats_lbl.position = Vector2(286, 232)
-	_end_stats_lbl.size = Vector2(324, 234)
-	_end_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_stats_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 0.97))
-	_end_stats_lbl.add_theme_font_size_override("font_size", 16)
-	_end_panel.add_child(_end_stats_lbl)
-
-	_end_build_lbl = Label.new()
-	_end_build_lbl.position = Vector2(670, 232)
-	_end_build_lbl.size = Vector2(324, 234)
-	_end_build_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_build_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.88))
-	_end_build_lbl.add_theme_font_size_override("font_size", 14)
-	_end_panel.add_child(_end_build_lbl)
+	_report = RunReport.new()
+	_report.position = Vector2(144, 158)
+	_end_panel.add_child(_report)
 
 	var hub_btn := Button.new()
 	hub_btn.position = Vector2(400, 506)
@@ -716,19 +717,38 @@ func _build_relic_modal() -> void:
 		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(desc_lbl)
 
+		var hint := Label.new()
+		hint.name = "DuoHint"
+		hint.position = Vector2(0, 408)
+		hint.size = Vector2(276, 48)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		hint.add_theme_font_size_override("font_size", 13)
+		hint.add_theme_color_override("font_color", Color("9de8d5"))
+		hint.add_theme_color_override("font_outline_color", Color("081c29"))
+		hint.add_theme_constant_override("outline_size", 4)
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(hint)
+
 		var idx := i
 		btn.pressed.connect(func() -> void: _pick_relic(idx))
 		_relic_modal.add_child(btn)
 		_relic_cards.append(btn)
 
 	_reroll_btn = Button.new()
-	_reroll_btn.position = Vector2(525, 594)
+	_reroll_btn.position = Vector2(525, 636)
 	_reroll_btn.size = Vector2(230, 44)
 	_reroll_btn.text = "重骰刷新"
 	_reroll_btn.add_theme_font_size_override("font_size", 16)
 	UiTheme.style_button(_reroll_btn, "cyan")
 	_reroll_btn.pressed.connect(_on_reroll_pressed)
 	_relic_modal.add_child(_reroll_btn)
+	var guide := Label.new()
+	guide.position = Vector2(794, 646)
+	guide.text = "Esc  查看构筑与双修条件"
+	guide.add_theme_font_size_override("font_size", 15)
+	guide.add_theme_color_override("font_color", Color("f6cf88"))
+	_relic_modal.add_child(guide)
 
 	_event_modal = Control.new()
 	_event_modal.size = Vector2(1280, 720)
@@ -945,6 +965,7 @@ func _update_skill_hud() -> void:
 
 func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 	_depth = depth
+	_boss_elapsed = 0.0
 	_room_type = rtype
 	_room_cleared = false
 	_chest_opened = false
@@ -953,6 +974,7 @@ func _enter_stage(depth: int, rtype: String, clear_transient := true) -> void:
 		_history.append(rtype)
 
 	if clear_transient:
+		_hero.reset_iai()
 		_hero.reset_wand()
 		_hero.reset_bow()
 		for child in _world.get_children():
@@ -1505,6 +1527,11 @@ func _process(delta: float) -> void:
 	_ripple_cd = maxf(0.0, _ripple_cd - delta)
 	if not _ended and not _choosing_relic and RunState.health > 0:
 		RunState.run_elapsed += delta
+		if not _room_cleared and _alive > 0 and not _hero.input_locked and RunState.stats_active:
+			RunState.combat.seconds += delta
+			if _room_type == "boss":
+				_boss_elapsed += delta
+				RunState.boss_combat.seconds += delta
 	if _toast_left > 0.0:
 		_toast_left = maxf(0.0, _toast_left - delta)
 		if _toast_left <= 0.0 and _toast:
@@ -1602,14 +1629,14 @@ func _check_water_ripples() -> void:
 
 
 func _open_starter_blessing() -> void:
-	if _ended:
+	if _ended or RelicDB.available_starters(RunState.relics).is_empty():
 		return
 	_choosing_relic = true
 	_hero.input_locked = true
 	_relic_picker_mode = "starter"
-	_pending_choices = RelicDB.pick_starter_three(RunRNG.rng)
+	_pending_choices = RelicDB.pick_starter_three(RunRNG.rng, RunState.relics)
 	if _modal_title:
-		_modal_title.text = "起手核心祝福三选一（定下本局流派，点击或按 1 / 2 / 3）"
+		_modal_title.text = "起手核心祝福三选一（定下本局流派，点击或按 1 / 2 / 3）" if _pending_choices.size() == 3 else "起手核心祝福（点击选择一项）"
 	_populate_relic_cards()
 	_relic_modal.visible = true
 
@@ -1654,6 +1681,8 @@ func _open_relic_picker() -> void:
 func _can_reroll() -> bool:
 	if not _choosing_relic or RunState.rerolls_left <= 0:
 		return false
+	if _relic_picker_mode == "starter":
+		return RelicDB.available_starters(RunState.relics).size() > _pending_choices.size()
 	if _relic_picker_mode == "forge":
 		var pool := RelicDB.available_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects)
 		return pool.size() > _pending_choices.size()
@@ -1676,6 +1705,8 @@ func _populate_relic_cards() -> void:
 		if i < count:
 			btn.position.x = (_relic_modal.size.x - btn.size.x) * 0.5 + (i - (count - 1) * 0.5) * 302.0
 			var rid := _pending_choices[i]
+			var hint := btn.get_node("DuoHint") as Label
+			hint.text = RelicDB.duo_preview(rid, RunState.relics, RunState.faction_counts)
 			var info: Dictionary = RelicDB.get_item(rid)
 			btn.visible = true
 			var is_duo := bool(info.get("is_duo", false))
@@ -1861,12 +1892,12 @@ func _on_event_btn(idx: int) -> void:
 			if idx == 0 and RunState.health > 1:
 				RunState.health = maxi(1, RunState.health - 1)
 				RunState.health_changed.emit(RunState.health, RunState.max_health)
-				RunState.add_spores(6)
+				RunState.add_spores(6, false)
 				_grant_random_event_relic()
 				Sfx.play("relic", -8.0)
 				_show_toast("怀表指针倒转了一格……获得了未知遗物！")
 			elif idx == 1:
-				RunState.add_spores(8)
+				RunState.add_spores(8, false)
 				RunState.grant_shield(1)
 				Sfx.play("heal", -8.0)
 				_show_toast("稳住心神，收获 8 孢子与 1 点护盾。")
@@ -1890,7 +1921,7 @@ func _on_event_btn(idx: int) -> void:
 				RunState.max_health = maxi(2, RunState.max_health - 1)
 				RunState.health = mini(RunState.health, RunState.max_health)
 				RunState.health_changed.emit(RunState.health, RunState.max_health)
-				RunState.add_spores(12)
+				RunState.add_spores(12, false)
 				_grant_random_event_relic()
 				Sfx.play("relic", -8.0)
 				_show_toast("裂隙回响：以血脉换取了遗物与 12 孢子！")
@@ -1904,7 +1935,7 @@ func _on_event_btn(idx: int) -> void:
 				Sfx.play("heal", -8.0)
 				_show_toast("定神凝气，获得 1 点护盾。")
 			elif idx == 1:
-				RunState.add_spores(28)
+				RunState.add_spores(28, false)
 				Sfx.play("spore", -6.0)
 				_show_toast("从壶底取出备急晶石，获得 28 孢子。")
 			else:
@@ -1919,7 +1950,7 @@ func _on_event_btn(idx: int) -> void:
 				Sfx.play("heal", -8.0)
 				_show_toast("萤火萦绕周身：获得 2 点护盾与 6% 移速。")
 			elif idx == 1:
-				RunState.add_spores(36)
+				RunState.add_spores(36, false)
 				Sfx.play("spore", -6.0)
 				_show_toast("收拢罐底凝结的萤晶，获得 36 孢子。")
 			else:
@@ -1937,7 +1968,7 @@ func _on_event_btn(idx: int) -> void:
 				Sfx.play("relic", -8.0)
 				_show_toast("琴音重续：普攻 +2，移速 +6%！")
 			elif idx == 1:
-				RunState.add_spores(32)
+				RunState.add_spores(32, false)
 				RunState.grant_shield(1)
 				Sfx.play("spore", -6.0)
 				_show_toast("拾起琴箱暗格中的孢子与护符，获得 32 孢子与 1 护盾。")
@@ -1949,13 +1980,13 @@ func _on_event_btn(idx: int) -> void:
 			if idx == 0 and RunState.potions >= 1:
 				RunState.potions = maxi(0, RunState.potions - 1)
 				RunState.potions_changed.emit(RunState.potions)
-				RunState.add_spores(18)
+				RunState.add_spores(18, false)
 				_grant_random_event_relic()
 				Sfx.play("relic", -8.0)
 				_show_toast("猫妖舔净晨露，叼来一件遗物与 18 孢子！")
 			elif idx == 1:
 				RunState.grant_shield(2)
-				RunState.add_spores(15)
+				RunState.add_spores(15, false)
 				Sfx.play("heal", -8.0)
 				_show_toast("猫妖甩尾留下一缕护光：+2 护盾，+15 孢子。")
 			elif idx == 2 and RunState.spores >= 18:
@@ -1970,7 +2001,7 @@ func _on_event_btn(idx: int) -> void:
 				RunState.health = maxi(1, RunState.health - 1)
 				RunState.health_changed.emit(RunState.health, RunState.max_health)
 				RunState.light_damage_bonus += 2
-				RunState.add_spores(24)
+				RunState.add_spores(24, false)
 				RunState.grant_shield(1)
 				RunState.build_changed.emit()
 				Sfx.play("relic", -8.0)
@@ -2161,13 +2192,16 @@ func _on_boss_phase_changed(phase: int) -> void:
 			_hero._shake_left = maxf(_hero._shake_left, 0.28)
 
 
-func _on_enemy_died(kind: String, is_boss: bool) -> void:
-	SaveState.unlock_enemy(kind)
+func _on_enemy_died(kind: String, is_boss: bool, skipped := false) -> void:
+	if RunState.debug_setup.is_empty():
+		SaveState.unlock_enemy(kind)
 	_alive -= 1
-	RunState.enemies_killed += 1
 	if RunState.selected_weapon == "forest_bow":
 		_hero._bow.gain(8)
 	if is_boss and not _ended:
+		if not skipped:
+			RunState.boss_times.append("%s   %.2f 秒" % [_boss_name, _boss_elapsed])
+		_boss_elapsed = 0.0
 		_room_cleared = true
 		_alive = 0
 		for rem in get_tree().get_nodes_in_group("enemy"):
@@ -2248,11 +2282,15 @@ func _on_player_died() -> void:
 
 
 func _finish_run(won: bool) -> void:
+	if _ended:
+		return
 	_ended = true
+	RunState.stats_active = false
+	_hero.reset_iai()
 	_hero.reset_wand()
 	_hero.reset_bow()
 	_hero.input_locked = true
-	if not _settled:
+	if not _settled and RunState.debug_setup.is_empty():
 		_settled = true
 		SaveState.bank_run_spores(RunState.spores, won)
 		if won and RunState.oath_level > 0:
@@ -2268,41 +2306,11 @@ func _finish_run(won: bool) -> void:
 		_banner.text = "✦ 微光耗尽… 本次探险结束"
 	_banner.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if won else Color(0.95, 0.52, 0.56))
 
-	var sec := int(RunState.run_elapsed)
-	var time_str := "%02d:%02d" % [sec / 60, sec % 60]
-	var wname: String = str(RunState.get_weapon_cfg().get("name", "晨露短杖"))
-	if _end_stats_lbl:
-		_end_stats_lbl.text = "使用法器：%s          推进深度：第 %d / %d 关\n本局耗时：%s               击杀魔物：%d 只\n本局孢子：+%d（灯下累计 %d）     剩余生命：%d/%d · 护盾 %d" % [
-			wname, _depth, TOTAL_DEPTH,
-			time_str, RunState.enemies_killed,
-			RunState.spores, SaveState.spores_bank,
-			RunState.health, RunState.max_health, RunState.shield
-		]
-
-	var res_list: Array[String] = []
-	for fid in ["gold", "aqua", "thorn", "void"]:
-		var cnt: int = int(RunState.faction_counts.get(fid, 0))
-		if cnt >= 4:
-			res_list.append("%s(4件)" % RelicDB.FACTIONS[fid]["name"])
-		elif cnt >= 2:
-			res_list.append("%s(2件)" % RelicDB.FACTIONS[fid]["name"])
-	var relic_names: Array[String] = []
-	var duo_names: Array[String] = []
-	for rid in RunState.relics:
-		var info := RelicDB.get_item(rid)
-		if info.is_empty():
-			continue
-		if bool(info.get("is_duo", false)):
-			duo_names.append(str(info.get("name", rid)))
-		else:
-			relic_names.append(str(info.get("name", rid)))
-	if _end_build_lbl:
-		_end_build_lbl.text = "激活共鸣：%s\n双修融合：%s\n持有遗物：%s" % [
-			("、".join(res_list) if not res_list.is_empty() else "无"),
-			("、".join(duo_names) if not duo_names.is_empty() else "无"),
-			("、".join(relic_names) if not relic_names.is_empty() else "无")
-		]
-	if _end_comic_btn:
+	_report.present(_floor_num, _depth, TOTAL_DEPTH)
+	if not RunState.debug_setup.is_empty():
+		_banner.text = "调试局结束 · 不计入正式进度"
+		_end_comic_btn.visible = false
+	elif _end_comic_btn:
 		if won and _true_end_cleared:
 			_end_comic_act = "act5"
 			_end_comic_btn.text = "▶ 观看真结局漫画 · 第 5 幕"
@@ -2678,7 +2686,7 @@ func _play_floor_transition(to_floor: int) -> void:
 		_floor_num = to_floor
 		_history = ["start"]
 		if RunState.floor_refill_potion:
-			RunState.add_potions(1)
+			RunState.add_potion(1)
 		_enter_stage(1, "floor2_start", true)
 		if _hero:
 			_hero.input_locked = false
@@ -2690,6 +2698,35 @@ func _play_floor_transition(to_floor: int) -> void:
 	tw.tween_property(title, "theme_override_colors/font_color:a", 0.0, 0.50).set_delay(0.30)
 	tw.tween_property(sub, "theme_override_colors/font_color:a", 0.0, 0.50).set_delay(0.30)
 	tw.chain().tween_callback(layer.queue_free)
+
+func debug_room(floor_num: int, room: String) -> void:
+	if RunState.debug_setup.is_empty() or _ended or _hero.input_locked:
+		return
+	_floor_num = clampi(floor_num, 1, MAX_FLOORS)
+	_history = ["start"]
+	_pending_wave.clear()
+	_alive = 0
+	_dark_core_spawned = false
+	_cur_door_faction = ""
+	_transition_cd = 0.45
+	_enter_stage(TOTAL_DEPTH if room == "boss" else 2, room)
+
+
+func debug_clear() -> void:
+	if RunState.debug_setup.is_empty() or _ended or _hero.input_locked or _room_cleared:
+		return
+	# 跳过增援和掉落，沿用房间完成逻辑，不伪造伤害或击杀数据。
+	_pending_wave.clear()
+	var boss := ""
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if not enemy.is_queued_for_deletion():
+			if enemy.is_boss:
+				boss = enemy.enemy_type
+			enemy.queue_free()
+	get_tree().call_group("enemy_bullet", "queue_free")
+	_alive = 1
+	_on_enemy_died(boss, not boss.is_empty(), true)
+
 
 func debug_jump_to(target: String) -> void:
 	if target == "floor2":
@@ -2711,7 +2748,7 @@ func _on_reroll_pressed() -> void:
 	RunState.rerolls_left -= 1
 	Sfx.play("spore", -6.0)
 	if _relic_picker_mode == "starter":
-		_pending_choices = RelicDB.pick_starter_three(RunRNG.rng)
+		_pending_choices = RelicDB.pick_starter_three(RunRNG.rng, RunState.relics, _pending_choices)
 	elif _relic_picker_mode == "forge":
 		_pending_choices = RelicDB.pick_weapon_aspects(RunState.selected_weapon, RunState.weapon_aspects, RunRNG.rng, _pending_choices)
 	else:
@@ -2720,6 +2757,7 @@ func _on_reroll_pressed() -> void:
 	_populate_relic_cards()
 
 func _spawn_dark_core_boss() -> void:
+	_boss_elapsed = 0.0
 	_dark_core_spawned = true
 	_room_cleared = false
 	_alive = 1

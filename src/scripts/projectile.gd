@@ -9,6 +9,8 @@ const BURST_SCRIPT := preload("res://scripts/death_burst.gd")
 var direction := Vector2.RIGHT
 var speed := 480.0
 var damage := 10
+var effect_id := ""
+var damage_source: int = RunState.Source.HERO
 var life := 1.4
 var pierce_left := 0
 var bounce_left := 0
@@ -20,6 +22,7 @@ var applies_void := false
 var void_stacks_on_hit := 1
 var is_skill := false
 var is_crescent := false
+var force_crit := false
 var is_arrow := false
 var is_star_arrow := false
 var is_feather := false
@@ -198,13 +201,12 @@ func _on_hit(other: Node) -> void:
 		return
 	_hit_ids.append(iid)
 
-	var final_dmg := damage
-	if hit_multiplier.is_valid():
-		final_dmg = roundi(damage * float(hit_multiplier.call(other)))
+	var multiplier := float(hit_multiplier.call(other)) if hit_multiplier.is_valid() else 1.0
 	var is_crit := false
-	if RunState.crit_chance > 0.0 and randf() < RunState.crit_chance:
-		final_dmg = roundi(float(damage) * 1.75)
+	if force_crit or (RunState.crit_chance > 0.0 and randf() < RunState.crit_chance):
+		multiplier *= 1.75
 		is_crit = true
+	var final_dmg := roundi(damage * multiplier)
 
 	var spark := HitSpark.new()
 	spark.global_position = global_position
@@ -213,7 +215,7 @@ func _on_hit(other: Node) -> void:
 	Sfx.play("hit", -13.0)
 
 	if other.has_method("take_damage_ex"):
-		if not other.take_damage_ex(final_dmg, knockback_mult):
+		if not other.take_damage_ex(final_dmg, knockback_mult, damage_source, effect_id, is_skill, int(is_crit)):
 			return
 		enemy_damaged.emit()
 		if is_arrow or is_feather:
@@ -223,10 +225,6 @@ func _on_hit(other: Node) -> void:
 
 	if applies_void and other.has_method("add_void_stack"):
 		other.add_void_stack(void_stacks_on_hit)
-
-	if is_skill and RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
-		RunState.room_siphon_used = true
-		RunState.grant_shield(1)
 
 	if can_split:
 		_spawn_split_needles(iid)
@@ -244,12 +242,14 @@ func _on_hit(other: Node) -> void:
 
 
 func _spawn_split_needles(ignore_id: int) -> void:
+	RunState.record_trigger("gold_prism")
 	var split_dmg := maxi(3, roundi(float(damage) * 0.45))
 	var split_void := RunState.has_relic("duo_gold_void")
 	for ang_off in [-0.52, 0.52]:
 		var needle := duplicate() as Area2D
 		if not needle:
 			continue
+		needle.force_crit = false
 		needle.is_arrow = false
 		needle.is_feather = false
 		needle.is_skill = false
@@ -258,6 +258,8 @@ func _spawn_split_needles(ignore_id: int) -> void:
 		needle.homing_strength = 0.0
 		needle.direction = direction.rotated(ang_off)
 		needle.speed = speed * 1.1
+		needle.damage_source = damage_source
+		needle.effect_id = "gold_prism"
 		needle.damage = split_dmg
 		needle.life = 0.55
 		needle.pierce_left = 0
@@ -312,6 +314,9 @@ func _spawn_homing_dewdrops(ignore_id: int) -> void:
 			continue
 		drop.direction = direction.rotated(side * 0.68)
 		drop.speed = maxf(360.0, speed * 0.82)
+		drop.damage_source = damage_source
+		drop.is_skill = is_skill
+		drop.effect_id = effect_id
 		drop.damage = split_dmg
 		drop.life = 0.72
 		drop.pierce_left = 0

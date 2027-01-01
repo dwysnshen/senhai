@@ -16,7 +16,7 @@ func test():
 	if mode == "title":
 		title._on_quit_pressed()
 		return
-	if mode in ["loadout", "wand", "bow"]:
+	if mode in ["loadout", "wand", "bow", "report", "blade", "guide", "debug", "relics"]:
 		var state = get_node("/root/SaveState")
 		state.runs_played = 2
 		state.seen_comics.assign(["act1_prologue"])
@@ -33,8 +33,18 @@ func test():
 		tree.root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 		return
 	var save = get_node("/root/SaveState")
-	if mode in ["wand", "bow"]:
-		if mode == "bow":
+	if mode in ["wand", "bow", "report", "blade", "guide", "debug", "relics"]:
+		if mode == "debug":
+			await test_debug(tree, get_node("/root/RunState"), save)
+		elif mode == "guide":
+			await test_guide(tree, get_node("/root/RunState"))
+		elif mode == "blade":
+			await test_blade(tree, get_node("/root/RunState"))
+		elif mode == "relics":
+			await test_relics(tree, get_node("/root/RunState"))
+		elif mode == "report":
+			await test_report(tree, get_node("/root/RunState"))
+		elif mode == "bow":
 			await test_bow(tree, save, get_node("/root/RunState"))
 		else:
 			await test_wand(tree, save, get_node("/root/RunState"))
@@ -75,6 +85,8 @@ func test():
 	var stage = tree.current_scene
 	var hero = stage._hero
 	assert(run.selected_weapon == "forest_blade")
+	if stage._choosing_relic:
+		stage._pick_relic(0)
 	for asset in ["blade_arc", "blade_seal", "slash_impact"]:
 		assert(load("res://assets/smoke/vfx/vfx_%s.png" % asset) is Texture2D)
 	for layer in [1,2,3]:
@@ -91,12 +103,19 @@ func test():
 		var target = tree.get_first_node_in_group("enemy")
 		assert(target != null)
 		target.global_position = hero.hurt_center()+Vector2(60,32)
+		target._spawn_left = 0.5
+		assert(hero._perform_melee_slash(Vector2.RIGHT,150,1.4,1,0,Color.WHITE,true) == 0)
+		target._spawn_left = 0
+		var hp_before = target.hp
 		run.crit_chance = 1.0 if layer == 2 else 0.0
 		hero._slash_dir = -1 if layer == 2 else 1
 		var hits = hero._perform_melee_slash(Vector2.RIGHT,150,1.4,1,0,Color.WHITE,true)
 		hero._iai_seal.set_state(true,false,layer==2,0.3)
 		hero._iai_seal._process(0.1)
-		assert(hits > 0 and hero._iai_seal.visible)
+		assert(hits > 0 and target.hp < hp_before and hero._iai_seal.visible)
+		if layer == 1:
+			target.take_damage_ex(999999)
+			assert(run.boss_times.size() == 1 and run.boss_combat.seconds > 0)
 		print("FLOOR_OK ", layer)
 		await tree.create_timer(0.32).timeout
 	stage._spawn_dark_core_boss()
@@ -349,6 +368,94 @@ func test_wand(tree, save, run):
 	print("WAND_OK")
 
 
+func test_report(tree, run):
+	run.set_weapon("forest_bow")
+	tree.change_scene_to_file("res://scenes/stage_c.tscn")
+	await tree.scene_changed
+	var stage = tree.current_scene
+	var bow = stage._hero._bow
+	var enemy = load("res://scripts/enemy.gd").new()
+	enemy.setup("sprout")
+	stage._world.add_child(enemy)
+	enemy._spawn_left = 1
+	assert(not enemy.take_damage_ex(99))
+	assert(run.damage_by_source == [0, 0, 0, 0])
+	enemy._spawn_left = 0
+	enemy.hp = 7
+	enemy._vuln_left = 1
+	enemy.take_damage_ex(4)
+	assert(run.damage_by_source[0] == 5)
+	bow._damage(enemy, 3.0, false, run.Source.EAGLE)
+	assert(not enemy.take_damage_ex(99))
+	assert(run.damage_by_source == [5, 2, 0, 0] and run.enemies_killed == 1)
+	var boss = load("res://scripts/enemy.gd").new()
+	boss.setup("guard")
+	stage._world.add_child(boss)
+	boss._spawn_left = 0
+	assert(boss.is_boss)
+	bow._feather(Vector2.ZERO, boss, 1.0, bow.MOON, true)
+	var shot = tree.get_nodes_in_group("player_bullet").back()
+	var dealt = shot.damage
+	shot._on_hit(boss)
+	assert(run.boss_by_source[2] == dealt)
+	boss.take_damage_ex(99999, 1.0, run.Source.EFFECT)
+	assert(run.boss_kills_by_source == [0, 0, 0, 1])
+	assert(run.combat.basic == 7 + dealt and run.boss_combat.basic == dealt)
+	assert(run.combat.rolls == 2 and run.boss_combat.rolls == 1)
+	run.shield = 1
+	run.iframe_left = 0
+	assert(run.take_damage(3) and not run.take_damage(3))
+	run.iframe_left = 0
+	assert(run.take_damage(2))
+	run.heal(10)
+	assert(run.blocked == 1 and run.hp_lost == 2 and run.restored == 2)
+	run.combat.seconds = 5.0
+	run.boss_combat.seconds = 2.0
+	run.add_aspect("bow_twin")
+	stage._floor_num = 3
+	stage._finish_run(true)
+	var report = stage._report
+	assert(report._build.text.contains(run.RelicDB.get_item("bow_twin").name))
+	assert(report._rows[1].kills.text == "1")
+	report._scope.button_pressed = true
+	assert(report._rows[1].kills.text == "0" and report._rows[2].amount.text == str(dealt))
+	assert(report._compare.text.ends_with("0.0% / 100.0%"))
+	report._details.button_pressed = true
+	assert(report._build.text.contains("首领战 2.00 秒") and report._build.text.contains("地图种子"))
+	assert(report._build.text.contains("DPS  %.1f" % ((dealt + run.boss_combat.effects) / 2.0)))
+	report._scope.button_pressed = false
+	assert(report._rows[1].kills.text == "1")
+	assert(report._build.text.contains("有效战斗 5.00 秒"))
+	report._details.button_pressed = false
+	assert(report._build.text.contains(run.RelicDB.get_item("bow_twin").name))
+	assert(stage._end_comic_act == "act4")
+	run.record_damage(0, 99, true, true)
+	assert(run.enemies_killed == 2 and run.damage_by_source[0] == 5)
+	run.set_weapon("dew_wand")
+	tree.reload_current_scene()
+	await tree.scene_changed
+	stage = tree.current_scene
+	assert(run.enemies_killed == 0 and run.damage_by_source == [0, 0, 0, 0])
+	assert(run.combat.seconds == 0 and run.combat.rolls == 0 and run.restored == 0 and run.blocked == 0)
+	stage._finish_run(false)
+	assert(stage._report._rows.size() == 2 and stage._report._rows[0].share.text == "—")
+	assert(not stage._end_comic_btn.visible)
+	run.set_weapon("forest_blade")
+	tree.reload_current_scene()
+	await tree.scene_changed
+	stage = tree.current_scene
+	run.relics.assign(run.RelicDB.RELICS.keys() + run.RelicDB.DUOS.keys())
+	run.weapon_aspects.assign(run.RelicDB.available_weapon_aspects("forest_blade", run.weapon_aspects))
+	stage._true_end_cleared = true
+	stage._finish_run(true)
+	await tree.process_frame
+	await tree.process_frame
+	var scroll = stage._report._build.get_parent()
+	assert(scroll.get_v_scroll_bar().visible and not scroll.get_h_scroll_bar().visible)
+	assert(stage._end_comic_act == "act5" and stage._end_comic_btn.visible)
+	print("REPORT_OK")
+
+
 func test_bow(tree, save, run):
 	var hub = tree.current_scene
 	run.set_weapon("forest_bow")
@@ -449,7 +556,7 @@ func test_bow(tree, save, run):
 	for feather in feathers:
 		assert(feather.is_feather and feather.bounce_left == 1)
 	for feather in feathers.slice(1):
-		assert(not feather.applies_void and not feather.can_split)
+		assert(feather.applies_void and feather.can_split)
 	h._fire_bow_rapid(Vector2.RIGHT)
 	arrows = tree.get_nodes_in_group("player_bullet").slice(-4)
 	assert(arrows.all(func(a): return a.bounce_left == 1))
@@ -466,3 +573,381 @@ func test_bow(tree, save, run):
 	assert(bow._marks.is_empty() and bow.rain_left == 0 and bow.flight == bow.Flight.FOLLOW)
 	assert(bow.awake == 0 and bow.stance.is_empty())
 	print("BOW_OK")
+
+func test_relics(tree, run):
+	var db = run.RelicDB
+	var owned: Array[String] = ["sun_ember", "dewdrop", "bellflower", "dandelion", "bark", "fluorite", "void_echo", "void_siphon"]
+	var counts = {"gold": 2, "aqua": 2, "thorn": 2, "void": 2}
+	assert(db.eligible_duos(owned, counts).size() == 2)
+	counts.aqua = 4
+	assert(db.eligible_duos(owned, counts).size() == 4)
+	counts.aqua = 2
+	owned.append_array(["thorn_briar", "void_spores", "aqua_bubble"])
+	assert(db.eligible_duos(owned, counts).size() == 6)
+	run.set_weapon("forest_bow")
+	tree.change_scene_to_file("res://scenes/stage_c.tscn")
+	await tree.scene_changed
+	var stage = tree.current_scene
+	var hero = stage._hero
+	var bow = hero._bow
+	run.add_relic("night_lantern")
+	var start = run.spores
+	for i in 100:
+		run.add_spores(1)
+	assert(run.spores == start + 130)
+	run.add_relic("fluorite")
+	run.add_spores(10, false)
+	for i in 20:
+		run.add_spores(1)
+	assert(run.spores == start + 171)
+	var enemy = load("res://scripts/enemy.gd").new()
+	enemy.setup("guard")
+	stage._world.add_child(enemy)
+	enemy.global_position = hero.global_position + Vector2(200, 0)
+	enemy.hp = 10000
+	enemy.max_hp = 10000
+	run.add_relic("void_siphon")
+	run.shield = 0
+	enemy._spawn_left = 1
+	enemy.take_damage(10)
+	assert(run.shield == 0)
+	enemy._spawn_left = 0
+	run.crit_chance = 1.25
+	for stance in ["falcon", "default"]:
+		bow.stance = stance
+		bow._alternate(enemy, true)
+		var arrow = bow.PROJECTILE.instantiate()
+		stage.add_child(arrow)
+		arrow.damage = 100
+		arrow.hit_multiplier = bow._weakness.bind({"generation": bow._generation, "full": true})
+		var hp = enemy.hp
+		arrow._on_hit(enemy)
+		assert(hp - enemy.hp == (210 if stance == "falcon" else 236))
+		assert(run.shield == 1)
+	run.on_combat_room_entered()
+	bow._dive(enemy)
+	assert(run.shield == 2)
+	run.add_relic("thorn_briar")
+	run.add_relic("duo_thorn_void")
+	run.iframe_left = 0
+	assert(hero.take_hit(1) and not hero.take_hit(1))
+	await tree.process_frame
+	var thorns = tree.get_nodes_in_group("player_bullet").filter(func(p): return p.effect_id == "thorn_briar")
+	assert(thorns.size() == 8 and thorns[0].void_stacks_on_hit == 2)
+	thorns[0]._on_hit(enemy)
+	assert(enemy._void_stacks == 2)
+	enemy.add_void_stack(1)
+	assert(run.boss_effect_damage.has("void_spores") and run.effect_damage.has("thorn_briar"))
+	run.crit_chance = 0
+	run.add_relic("gold_prism")
+	run.add_relic("dewdrop")
+	run.add_relic("amber_lens")
+	run.add_relic("sun_ember")
+	run.add_relic("void_spores")
+	bow._feather(bow.bird, enemy, 1, bow.JADE)
+	var feather = tree.get_nodes_in_group("player_bullet").back()
+	assert(feather.can_split and feather.applies_void and feather.bounce_left == 1)
+	feather._on_hit(enemy)
+	await tree.process_frame
+	var splits = tree.get_nodes_in_group("player_bullet").filter(func(p): return p.effect_id == "gold_prism")
+	assert(splits.size() == 2 and not splits[0].can_split and splits[0].damage_source == run.Source.EAGLE)
+	hero._wand._launch(hero.global_position, Vector2.RIGHT, 10, true)
+	var bolt = tree.get_nodes_in_group("player_bullet").back()
+	assert(bolt.can_split and bolt.applies_void and bolt.bounce_left == 1 and bolt.speed > 560)
+	stage._finish_run(false)
+	assert(stage._report._build.text.contains("反击荆棘"))
+	stage._report._scope.button_pressed = true
+	assert(stage._report._build.text.contains("蚀影孢子"))
+	run.reset_run()
+	assert(run._spore_fraction == 0 and run.effect_damage.is_empty())
+	var base_hp = run.max_health
+	var base_damage = run.light_damage_bonus
+	var base_speed = run.move_speed_mult
+	for rid in db.RELICS:
+		run.add_relic(rid)
+		run.add_relic(rid)
+	assert(run.relics.size() == 20 and run.max_health == base_hp + 5)
+	assert(run.light_damage_bonus == base_damage + 7 and run.extra_projectiles == 1)
+	assert(is_equal_approx(run.fire_rate_mult, 1.16 * 1.1))
+	assert(is_equal_approx(run.pickup_radius_mult, 1.35))
+	assert(is_equal_approx(run.crit_chance, 0.47))
+	for faction in db.FACTIONS:
+		assert(run.has_resonance(faction, 4))
+	for duo in db.eligible_duos(run.relics, run.faction_counts):
+		run.add_relic(duo)
+	assert(run.relics.size() == 26 and db.eligible_duos(run.relics, run.faction_counts).is_empty())
+	assert(is_equal_approx(run.crit_chance, 0.62))
+	assert(is_equal_approx(run.move_speed_mult, base_speed * 1.15 * 1.12 * 1.08 * 1.12))
+	assert(is_equal_approx(run.dash_cooldown_mult, 0.72 * 0.85 * 0.75))
+	assert(is_equal_approx(run.skill_cooldown_mult, 0.78 * 0.78 * 0.75 * 0.82 * 0.8))
+	assert(is_equal_approx(run.damage_mult, 1.18 * 0.88 * 1.10 * 1.15 * 1.22))
+	run.health -= 3
+	run.shield = 0
+	run.on_combat_room_entered()
+	assert(run.shield == 1)
+	for i in 3:
+		run.on_combat_room_cleared()
+	assert(run.health == run.max_health - 1 and run.shield == 3)
+	print("RELICS_OK")
+
+
+func latest_sweep(stage):
+	for i in range(stage.get_child_count() - 1, -1, -1):
+		var node = stage.get_child(i)
+		if node.has_method("_check_sweep_hits"):
+			node.global_position = stage._hero.hurt_center()
+			return node
+
+
+func test_blade(tree, run):
+	run.set_weapon("forest_blade")
+	tree.change_scene_to_file("res://scenes/stage_c.tscn")
+	await tree.scene_changed
+	var stage = tree.current_scene
+	var h = stage._hero
+	run.rerolls_left = 2
+	stage._open_starter_blessing()
+	var first = stage._pending_choices.duplicate()
+	stage._on_reroll_pressed()
+	assert(run.rerolls_left == 1 and not first.all(func(id): return stage._pending_choices.has(id)))
+	for core in run.RelicDB.STARTER_CORES:
+		run.relics.append(core)
+		stage._open_starter_blessing()
+		stage._on_reroll_pressed()
+		assert(stage._pending_choices.size() == 3 and not stage._pending_choices.has(core))
+		assert(not stage._can_reroll() and run.rerolls_left == 1)
+		run.relics.erase(core)
+	h.input_locked = false
+	var e = load("res://scripts/enemy.gd").new()
+	e.setup("guard")
+	stage._world.add_child(e)
+	e._spawn_left = 0
+	e.hp = 10000
+	e.max_hp = 10000
+	run.light_damage_bonus += 100 - run.light_damage()
+	assert(run.light_damage() == 100)
+	for i in 6:
+		e.add_void_stack(2)
+		assert(e._void_stacks == ((i + 1) * 2) % 3)
+	assert(e.hp == 10000 - 74 * 4)
+	for count in [2, 1, 1, 1, 1]:
+		e.add_void_stack(count)
+	assert(e.hp == 10000 - 74 * 6 and e._void_stacks == 0)
+	assert(run.triggers.void_spores == 6 and run.combat.effects == 444 and run.combat.rolls == 0)
+	run.add_aspect("blade_double_iai")
+	run.add_aspect("blade_iai_mark")
+	run.add_aspect("blade_parry_iai")
+	run.blade_stance = "iai_sheath"
+	run.crit_chance = 0.0
+	h._iai_parry_crit = true
+	h._skill_cd = 0
+	var origin = h.position
+	var cd = run.skill_cooldown() * 0.2
+	for returning in [false, true]:
+		var offset = Vector2(-40 if returning else 40, 0)
+		e.position = h.position + offset
+		var hp = e.hp
+		h._try_skill(Vector2.RIGHT, returning)
+		assert(hp - e.hp == (60 if returning else 140))
+		assert(is_equal_approx(h._skill_cd, cd * (0.88 if returning else 1.0)))
+		h.position += h._iai_dash_vel * h._iai_dash_left
+		h._iai_dash_left = 0
+		h._iai_slash_pending = false
+		e.position = h.position + offset
+		hp = e.hp
+		h._trigger_iai_apex_slash(h._iai_slash_aim)
+		assert(hp - e.hp == (56 if returning else 131))
+		assert(is_equal_approx(h._skill_cd, cd * (0.76 if returning else 0.88)))
+		hp = e.hp
+		latest_sweep(stage)._check_sweep_hits(offset.angle())
+		assert(hp - e.hp == (38 if returning else 88))
+		hp = e.hp
+		var wave = tree.get_nodes_in_group("player_bullet").back()
+		assert(wave.force_crit == (not returning))
+		run.crit_chance = 1.25 if not returning else 0.0
+		wave._on_hit(e)
+		run.crit_chance = 0.0
+		assert(hp - e.hp == (83 if returning else 193))
+		assert(not h._can_return_iai())
+		h._iai_recovery_left = 0
+		assert(h._can_return_iai() == (not returning))
+	assert(h.position.is_equal_approx(origin) and h._iai_mark_left > 0)
+	assert(run.combat.skill == 140 + 131 + 88 + 193 + 60 + 56 + 38 + 83)
+	assert(run.combat.rolls == 8 and run.combat.crits == 4)
+	h._try_skill(Vector2.RIGHT, true)
+	assert(h._iai_dash_left == 0 and h._skill_cd > 0)
+	for chance in [0.0, 1.0, 1.25]:
+		run.crit_chance = chance
+		h._combo_step = 0
+		h._shoot_cd = 0
+		h._iai_mark_left = 3
+		h._try_shoot(Vector2.RIGHT)
+		e.position = h.position + Vector2(40, 0)
+		var before = e.hp
+		latest_sweep(stage)._check_sweep_hits(0)
+		assert(before - e.hp == 254 and h._iai_mark_left == 0)
+	h._iai_parry_crit = true
+	assert(run.combat.basic == 254 * 3 and run.combat.crits == 7)
+	h._iai_chain_window = 1
+	h.reset_iai()
+	assert(not h._iai_parry_crit and not h._can_return_iai() and h._skill_cd > 0)
+	print("BLADE_OK")
+
+
+func test_guide(tree, run):
+	var db = run.RelicDB
+	var pause = get_node("/root/PauseMenu")
+	pause.toggle()
+	assert(not pause._guide.visible and pause._settings.position.x == 0)
+	pause.toggle()
+	tree.current_scene._open_codex("relics")
+	var body = tree.current_scene._codex_mod._body.text
+	assert(body.count("候选条件") == 6 and body.contains("浮光水泡 或 灵泉 4 件"))
+	assert(body.contains("蚀影孢子 或 双修·穿刺毒蔓") and not body.contains(db.DUOS.duo_gold_void.desc))
+	var owned: Array[String] = ["dewdrop", "twin_leaf", "dandelion", "bellflower", "bark", "thorn_briar", "void_echo", "void_siphon"]
+	var counts = {"aqua": 2, "thorn": 2, "gold": 2, "void": 2}
+	assert(db.duo_preview("spring_feather", owned, counts).contains("推进  折射棱镜泡、甘霖护盾"))
+	assert(db.duo_preview("aqua_bubble", owned, counts).contains("进入候选池  折射棱镜泡、甘霖护盾"))
+	assert(db.duo_preview("duo_thorn_void", owned, counts) == "进入候选池  星蚀射线")
+	assert(owned.size() == 8 and counts.aqua == 2)
+	counts.aqua = 3
+	assert(db.duo_preview("tide_hourglass", owned, counts).begins_with("进入候选池"))
+	counts.aqua = 4
+	assert(db.duo_preview("aqua_bubble", owned, counts).is_empty())
+	tree.change_scene_to_file("res://scenes/stage_c.tscn")
+	await tree.scene_changed
+	await tree.process_frame
+	var stage = tree.current_scene
+	for rid in owned:
+		run.add_relic(rid)
+	var rolls = run.rerolls_left
+	stage._pending_choices.assign(["aqua_bubble", "duo_thorn_void", "spring_feather"])
+	stage._populate_relic_cards()
+	assert(stage._relic_cards[1].get_node("DuoHint").text == "进入候选池  星蚀射线")
+	pause.toggle()
+	await tree.process_frame
+	assert(tree.paused and pause._guide.visible and pause._progress.text.count("已入候选池") == 3)
+	assert(pause._progress.text.contains("◇ 浮光水泡 或 灵泉 2/4"))
+	assert(pause._build.text.contains("反击荆棘") and pause._build.text.contains(run.weapon_and_stance()))
+	var sample = stage._relic_cards[0].get_node("DuoHint")
+	var one_aqua = counts.duplicate()
+	one_aqua.aqua = 1
+	var almost = owned.duplicate()
+	almost.erase("bellflower")
+	sample.text = db.duo_preview("aqua_bubble", almost, one_aqua)
+	assert(sample.text == "进入候选池  折射棱镜泡、甘霖护盾、幽潮幻步")
+	await tree.process_frame
+	assert(pause._progress.get_content_height() <= pause._progress.size.y)
+	for card in stage._relic_cards:
+		var hint = card.get_node("DuoHint")
+		assert(hint.get_minimum_size().x <= 276 and hint.get_minimum_size().y <= 48)
+	pause.toggle()
+	assert(not tree.paused and run.rerolls_left == rolls and run.relics == owned)
+	stage._pick_relic(1)
+	pause.toggle()
+	assert(pause._progress.text.count("已习得") == 1 and pause._progress.text.count("已入候选池") == 3)
+	pause.toggle()
+	stage._open_forge_picker()
+	for card in stage._relic_cards:
+		assert(card.get_node("DuoHint").text.is_empty())
+	print("GUIDE_OK")
+
+
+func test_debug(tree, run, save):
+	var menu = get_node("/root/CheatMenu")
+	var original = run.selected_weapon
+	save.merchant_relic = "aqua_bubble"
+	save.spores_bank = 317
+	save.write_save()
+	var baseline = FileAccess.get_file_as_string(save.save_path())
+	var key = InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_EQUAL
+	tree.root.push_input(key)
+	assert(tree.paused and menu.visible and menu._god.disabled)
+	key.keycode = KEY_ESCAPE
+	tree.root.push_input(key)
+	assert(not tree.paused and not menu.visible)
+	menu._open()
+	menu._seed.text = "bad"
+	menu._start()
+	assert(menu.visible and run.debug_setup.is_empty())
+	menu._seed.text = "12345"
+	for i in menu._weapon.item_count:
+		menu._weapon.select(i)
+		menu._stances(i)
+		assert(menu._stance.item_count == 3)
+	menu._preset.select(1)
+	menu._launch.pressed.emit()
+	await tree.scene_changed
+	assert(run.weapon_aspects.size() == 6)
+	menu._open()
+	for i in menu.PRESETS.size():
+		menu._preset.select(i + 2)
+		menu._choose_preset(i + 2)
+		menu._launch.pressed.emit()
+		await tree.scene_changed
+		var spec = menu.PRESETS[i]
+		assert(not tree.paused and not menu.visible)
+		assert(run.selected_weapon == spec[1] and run.relics == spec[4] and run.weapon_aspects == spec[3])
+		assert(get_node("/root/RunRNG").current_seed == 12345)
+		assert(tree.current_scene._room_type == "spores")
+		menu._open()
+		assert(menu._aspect.item_count == 6 and not menu._god.disabled)
+		for node in menu._panel.get_children():
+			assert(node.position.x + node.size.x <= menu._panel.size.x and node.position.y + node.size.y <= menu._panel.size.y)
+	var layout = tree.current_scene._layout
+	var width = tree.current_scene._room_w
+	menu._close()
+	tree.reload_current_scene()
+	await tree.scene_changed
+	var stage = tree.current_scene
+	assert(stage._layout == layout and stage._room_w == width)
+	menu._open()
+	menu._add_aspect()
+	menu._add_relic()
+	assert(run.has_relic("dewdrop") and run.has_aspect("wand_split_homing"))
+	menu._adjust(2, false)
+	menu._adjust(1, false)
+	menu._adjust(0, false)
+	assert(run.spores == 100 and save.spores_bank == 317)
+	menu._god.pressed.emit()
+	menu._instant.pressed.emit()
+	run.iframe_left = 0
+	assert(not run.take_damage(1) and run.debug_invincible)
+	stage._hero._skill_cd = 2
+	menu._floor_pick.select(1)
+	menu._room.select(2)
+	menu._jump()
+	await tree.process_frame
+	await tree.process_frame
+	assert(stage._hero._skill_cd == 0 and stage._floor_num == 2 and stage._room_type == "elite")
+	menu._open()
+	menu._clear_room()
+	await tree.process_frame
+	assert(stage._room_cleared and stage._pending_wave.is_empty() and stage._chest_visual.visible)
+	menu._open()
+	menu._floor_pick.select(2)
+	menu._room.select(4)
+	menu._jump()
+	await tree.process_frame
+	assert(stage._room_type == "boss" and stage._floor_num == 3)
+	menu._open()
+	menu._clear_room()
+	assert(stage._ended and not stage._end_comic_btn.visible)
+	assert(run.boss_times.is_empty() and run.combat.seconds > 0)
+	assert(save.spores_bank == 317 and save.runs_played == 2 and save.clears == 0)
+	assert(save.unlocked_relics.is_empty() and save.unlocked_enemies.is_empty())
+	assert(save.merchant_relic == "aqua_bubble" and FileAccess.get_file_as_string(save.save_path()) == baseline)
+	tree.change_scene_to_file("res://scenes/hub.tscn")
+	await tree.scene_changed
+	assert(run.debug_setup.is_empty() and run.selected_weapon == original)
+	assert(not run.debug_invincible and not run.debug_no_cd and run.cheat_speed_mult == 1 and run.cheat_damage_mult == 1)
+	tree.change_scene_to_file("res://scenes/stage_c.tscn")
+	await tree.scene_changed
+	menu._open()
+	assert(menu._god.disabled and menu._clear.disabled)
+	menu._close()
+	assert(run.has_relic("aqua_bubble") and save.merchant_relic == "")
+	assert(save.unlocked_relics.has("aqua_bubble"))
+	print("DEBUG_OK")

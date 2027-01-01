@@ -233,6 +233,7 @@ class NpcSlotVisual extends Node2D:
 
 
 func _ready() -> void:
+	RunState.leave_debug_run()
 	RunState.reset_run()
 	InputRouter.testing = false
 

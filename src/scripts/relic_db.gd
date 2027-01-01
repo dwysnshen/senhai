@@ -90,7 +90,7 @@ const FACTIONS := {
 const RESONANCE_TIPS := {
 	"gold": {
 		2: "辉光2件共鸣：暴击率 +20%（1.75倍伤害）",
-		4: "辉光4件共鸣：所有光弹可额外弹射墙壁 1 次",
+		4: "辉光4件共鸣：主弹道可弹射 1 次，太刀强化斩击，灵环追加追踪弹",
 	},
 	"aqua": {
 		2: "灵泉2件共鸣：专属技冷却 -22%，水泡带减速",
@@ -98,7 +98,7 @@ const RESONANCE_TIPS := {
 	},
 	"thorn": {
 		2: "荆棘2件共鸣：满血清房额外 +3 孢子",
-		4: "荆棘4件共鸣：进入战斗房自动获得 1 层护盾",
+		4: "荆棘4件共鸣：进入战斗房时若无护盾则获得 1 层护盾",
 	},
 	"void": {
 		2: "秘影2件共鸣：蚀影爆裂伤害 +50% 并波及周围",
@@ -128,7 +128,7 @@ const RELICS := {
 		"name": "双生金叶",
 		"faction": "gold",
 		"tag": "辉光·金",
-		"desc": "每次多射 1 发光弹（太刀附带剑气），单发伤害 -12%",
+		"desc": "普攻额外 1 弹（太刀剑气、灵环球、灵鹰羽刃），伤害 -12%",
 		"icon": "res://assets/smoke/gemini/icons/relic_twin_leaf.png",
 		"rarity": "epic",
 		"is_duo": false,
@@ -229,7 +229,7 @@ const RELICS := {
 		"name": "反击荆棘",
 		"faction": "thorn",
 		"tag": "荆棘·绿",
-		"desc": "受伤或擦弹冲刺时，向四周射出 8 枚荆棘刺",
+		"desc": "受击（含护盾抵挡）或擦弹冲刺时，向四周射出 8 枚荆棘刺",
 		"icon": "res://assets/smoke/gemini/icons/relic_thorn_briar.png",
 		"rarity": "rare",
 		"is_duo": false,
@@ -275,7 +275,7 @@ const RELICS := {
 		"name": "夜露汲取",
 		"faction": "void",
 		"tag": "秘影·紫",
-		"desc": "专属技冷却 -25%，每房首击中敌人回 1 护盾",
+		"desc": "专属技冷却 -25%，每个战斗房首次造成伤害回 1 护盾",
 		"icon": "res://assets/smoke/gemini/icons/relic_void_siphon.png",
 		"rarity": "epic",
 		"is_duo": false,
@@ -556,34 +556,103 @@ static func load_icon(res_path: String) -> Texture2D:
 	return null
 
 
+# 每项额外条件满足任一来源即可。两系各两件由 DUOS.req 统一生成。
+const DUO_SOURCES := {
+	"duo_prism_bubble": ["aqua_bubble", "aqua"],
+	"duo_aqua_thorn": ["aqua_bubble", "aqua"],
+	"duo_thorn_void": ["thorn_briar"],
+	"duo_gold_void": ["void_spores", "duo_thorn_void"],
+}
+
+
+static func duo_progress(id: String, owned: Array[String], counts: Dictionary) -> Dictionary:
+	var requirements: Array[Dictionary] = []
+	var ready := true
+	for fac in DUOS[id].req:
+		var n := mini(2, int(counts.get(fac, 0)))
+		ready = ready and n == 2
+		requirements.append({"name": FACTIONS[fac].name + " 2 件", "text": "%s %d/2" % [FACTIONS[fac].name, n], "met": n == 2, "value": n})
+	if DUO_SOURCES.has(id):
+		var names := PackedStringArray()
+		var progress := PackedStringArray()
+		var met := false
+		var value := 0
+		for source in DUO_SOURCES[id]:
+			if FACTIONS.has(source):
+				var n := mini(4, int(counts.get(source, 0)))
+				names.append(FACTIONS[source].name + " 4 件")
+				progress.append("%s %d/4" % [FACTIONS[source].name, n])
+				met = met or n == 4
+				# 第三件灵泉也能推进四件共鸣路线。
+				value = n
+			else:
+				var title: String = get_item(source).name
+				names.append(title)
+				progress.append(title)
+				met = met or owned.has(source)
+		requirements.append({"name": " 或 ".join(names), "text": " 或 ".join(progress), "met": met, "value": value})
+		ready = ready and met
+	return {"conditions": requirements, "owned": owned.has(id), "ready": ready}
+
+
 static func eligible_duos(owned: Array[String], faction_counts: Dictionary) -> Array[String]:
 	var res: Array[String] = []
-	for key in DUOS.keys():
-		if owned.has(key):
-			continue
-		var req: Array = DUOS[key]["req"]
-		if int(faction_counts.get(req[0], 0)) >= 2 and int(faction_counts.get(req[1], 0)) >= 2:
-			res.append(str(key))
+	for id in DUOS:
+		var state := duo_progress(id, owned, faction_counts)
+		if state.ready and not state.owned:
+			res.append(id)
 	return res
 
 
-static func pick_starter_three(rng: RandomNumberGenerator) -> Array[String]:
-	var f_keys: Array[String] = ["gold", "aqua", "thorn", "void"]
-	for i in range(f_keys.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp: String = f_keys[i]
-		f_keys[i] = f_keys[j]
-		f_keys[j] = tmp
-	var core_by_faction := {
-		"gold": "gold_prism",
-		"aqua": "aqua_bubble",
-		"thorn": "thorn_briar",
-		"void": "void_spores",
-	}
-	var out: Array[String] = []
-	for i in 3:
-		out.append(core_by_faction[f_keys[i]])
-	return out
+static func duo_preview(rid: String, owned: Array[String], counts: Dictionary) -> String:
+	if owned.has(rid) or not (RELICS.has(rid) or DUOS.has(rid)):
+		return ""
+	var next := owned.duplicate()
+	next.append(rid)
+	var after := counts.duplicate()
+	if RELICS.has(rid):
+		var fac: String = RELICS[rid].faction
+		after[fac] = int(after.get(fac, 0)) + 1
+	var ready := PackedStringArray()
+	var closer := PackedStringArray()
+	for id in DUOS:
+		if id == rid or owned.has(id):
+			continue
+		var before := duo_progress(id, owned, counts)
+		if before.ready:
+			continue
+		var result := duo_progress(id, next, after)
+		var title: String = DUOS[id].name.trim_prefix("双修·")
+		if result.ready:
+			ready.append(title)
+			continue
+		for i in before.conditions.size():
+			var old: Dictionary = before.conditions[i]
+			var updated: Dictionary = result.conditions[i]
+			if not old.met and (updated.met or updated.value > old.value):
+				closer.append(title)
+				break
+	var lines := PackedStringArray()
+	if not ready.is_empty():
+		lines.append("进入候选池  " + "、".join(ready))
+	if not closer.is_empty():
+		lines.append("推进  " + "、".join(closer))
+	return "\n".join(lines)
+
+
+const STARTER_CORES: Array[String] = ["gold_prism", "aqua_bubble", "thorn_briar", "void_spores"]
+
+
+static func available_starters(owned: Array[String]) -> Array[String]:
+	var pool: Array[String] = []
+	for id in STARTER_CORES:
+		if not owned.has(id):
+			pool.append(id)
+	return pool
+
+
+static func pick_starter_three(rng: RandomNumberGenerator, owned: Array[String] = [], previous: Array[String] = []) -> Array[String]:
+	return _draw_three(available_starters(owned), rng, previous)
 
 
 static func get_rarity_info(item: Dictionary) -> Dictionary:
@@ -689,10 +758,13 @@ static func available_weapon_aspects(wid: String, owned_aspects: Array[String]) 
 
 
 static func pick_weapon_aspects(wid: String, owned_aspects: Array[String], rng: RandomNumberGenerator, previous: Array[String] = []) -> Array[String]:
-	var pool := available_weapon_aspects(wid, owned_aspects)
+	return _draw_three(available_weapon_aspects(wid, owned_aspects), rng, previous)
+
+
+static func _draw_three(pool: Array[String], rng: RandomNumberGenerator, previous: Array[String]) -> Array[String]:
 	_shuffle(pool, rng)
 	if pool.size() > 3:
-		# 重骰至少展示一项新灵锻，避免只改变原来三张卡的顺序。
+		# 重骰至少展示一项新选择，避免只改变原来三张卡的顺序。
 		if previous.has(pool[0]) and previous.has(pool[1]) and previous.has(pool[2]):
 			pool[rng.randi_range(0, 2)] = pool[3]
 		pool.resize(3)

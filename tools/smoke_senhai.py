@@ -43,8 +43,16 @@ def main():
         for mode, marker in [("title", "TITLE_OK"), ("close", "HUB_OK"),
                              ("voice", "HUB_OK"), ("full", "DARK_OK"),
                              ("loadout", "LOADOUT_OK"), ("wand", "WAND_OK"),
-                             ("bow", "BOW_OK")]:
+                             ("bow", "BOW_OK"), ("report", "REPORT_OK"),
+                             ("debug", "DEBUG_OK"), ("guide", "GUIDE_OK"),
+                             ("blade", "BLADE_OK"), ("relics", "RELICS_OK")]:
+            if len(sys.argv) > 2 and mode not in sys.argv[2:]:
+                continue
             run("--max-fps", "60", "--", mode, expected=[marker])
+            # 每组都从空白临时档开始，避免上一组的通关或图鉴记录改变分支。
+            save = Path(folder) / "savedata" / "save.json"
+            if save.is_file():
+                save.rename(save.with_name(f"{mode}.json"))
 
 
 if __name__ == "__main__":

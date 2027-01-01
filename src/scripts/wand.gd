@@ -90,10 +90,13 @@ func cast(aim: Vector2) -> void:
 			_fan(aim, _feather_count, 0.75 if stance == "rain" else 1.0, true)
 
 
-func _launch(origin: Vector2, dir: Vector2, amount: float, skill: bool, homing := false, ignore := 0) -> void:
+func _launch(origin: Vector2, dir: Vector2, amount: float, skill: bool, homing := false, ignore := 0, effect := "") -> void:
 	var p := PROJECTILE.instantiate()
+	p.effect_id = effect
 	p.direction = dir
-	p.speed = 440.0 if homing else 560.0
+	p.speed = (440.0 if homing else 560.0) * (1.12 if RunState.has_relic("dewdrop") else 1.0)
+	p.can_split = ignore == 0 and RunState.has_relic("gold_prism")
+	p.bounce_left = 1 if ignore == 0 and RunState.has_resonance("gold", 4) else 0
 	p.homing_strength = 7.2 if homing else 0.0
 	p.damage = maxi(1, roundi(amount))
 	p.is_skill = skill
@@ -187,7 +190,14 @@ func _advance_orbit(delta: float, expanding: bool, enemies: Array, bubbles: Arra
 		Sfx.play("hit", -9.0)
 		for e in enemies:
 			if e.hp > 0 and global_position.distance_to(e._col.global_position) <= 110 + e._hit_radius:
-				e.take_damage_ex(RunState.light_damage(), 1.0)
+				var burst := RunState.light_damage()
+				var crit := RunState.crit_chance > 0 and randf() < RunState.crit_chance
+				if crit:
+					burst = roundi(burst * 1.75)
+				if e.take_damage_ex(burst, 1.0, RunState.Source.HERO, "", false, int(crit)):
+					if RunState.has_relic("void_spores"):
+						e.add_void_stack(1)
+					_split_prism(e.get_instance_id(), e._col.global_position, global_position.direction_to(e._col.global_position), burst)
 	if RunState.has_aspect("wand_echo"):
 		_echo_angle += angle
 		if _echo_angle >= TAU * 2:
@@ -222,29 +232,33 @@ func _ring(base: int, center: Vector2, r: float, angle: float, count: int, power
 			# 固定补偿仅用于主环直击，避免随回流倍率、分裂与额外轨道重复放大。
 			var contact := damage + (RunState.RelicDB.ORBIT_CONTACT_BONUS if base == 0 else 0)
 			var crit := RunState.crit_chance > 0 and randf() < RunState.crit_chance
-			if not e.take_damage_ex(roundi(contact * 1.75) if crit else contact, 0.8):
+			if not e.take_damage_ex(roundi(contact * 1.75) if crit else contact, 0.8, RunState.Source.HERO, "", base >= 20, int(crit)):
 				continue
 			hits[id] = _clock + 0.35
 			if RunState.has_relic("void_spores"):
 				e.add_void_stack(1)
 			if base < 20:
 				_proc_attack(slot, id, point, radial, damage)
-			elif RunState.has_relic("void_siphon") and not RunState.room_siphon_used:
-				RunState.room_siphon_used = true
-				RunState.grant_shield(1)
+			else:
+				_split_prism(id, point, radial, contact)
 		for bubble in bubbles:
 			var pos: Vector2 = bubble.global_position
 			if Geometry2D.get_closest_point_to_segment(pos, prev, point).distance_to(pos) <= 34:
 				bubble.trigger_detonate(true)
 
 
+func _split_prism(id: int, point: Vector2, radial: Vector2, damage: int) -> void:
+	if RunState.has_relic("gold_prism"):
+		RunState.record_trigger("gold_prism")
+		for a in [-0.52, 0.52]:
+			_launch(point, radial.rotated(a), damage * 0.45, false, false, id, "gold_prism")
+
+
 func _proc_attack(slot: int, id: int, point: Vector2, radial: Vector2, damage: int) -> void:
 	_echo_hit = true
 	if RunState.has_aspect("wand_overdrive"):
 		hero._on_wand_hit()
-	if RunState.has_relic("gold_prism"):
-		for a in [-0.52, 0.52]:
-			_launch(point, radial.rotated(a), damage * 0.45, false, false, id)
+	_split_prism(id, point, radial, damage)
 	if RunState.has_resonance("gold", 4):
 		_launch(point, radial, damage * 0.5, false, true, id)
 	if RunState.has_aspect("wand_split_homing") and _split_until.get(slot, 0.0) <= _clock:

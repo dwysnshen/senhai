@@ -125,7 +125,11 @@ func open(tab: String) -> void:
 				unlocked_cnt += 1
 				lines.append("[color=#F6C453]★ %s[/color]（%s）— %s" % [dinfo["name"], dinfo["tag"], dinfo["desc"]])
 			else:
-				lines.append("[color=#556B7A]☆ ???（%s · 局内双修解锁）[/color]" % dinfo["tag"])
+				lines.append("[color=#556B7A]☆ ???（%s）[/color]" % dinfo["tag"])
+			var needs := PackedStringArray()
+			for condition in RelicDB.duo_progress(did, [], {}).conditions:
+				needs.append("（%s）" % condition.name if " 或 " in condition.name else condition.name)
+			lines.append("     [color=#89C8C5]候选条件   %s[/color]" % "  +  ".join(needs))
 		_title.text = "森海圣物图鉴（已解锁 %d / %d）" % [unlocked_cnt, total]
 	else:
 		var enemies := [

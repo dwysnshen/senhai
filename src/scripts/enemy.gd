@@ -841,8 +841,9 @@ func add_void_stack(count := 1) -> void:
 		return
 	_void_stacks += count
 	queue_redraw()
-	if _void_stacks >= 3:
-		_void_stacks = 0
+	while _void_stacks >= 3 and hp > 0:
+		_void_stacks -= 3
+		RunState.record_trigger("void_spores")
 		var base_burst := 14 + roundi(float(RunState.light_damage()) * 0.60)
 		var burst_dmg := roundi(float(base_burst) * 1.5) if RunState.has_resonance("void", 2) else base_burst
 		var aoe_rad := 145.0 if RunState.has_relic("duo_thorn_void") else 95.0
@@ -867,14 +868,17 @@ func add_void_stack(count := 1) -> void:
 				continue
 			if en == self or (RunState.has_resonance("void", 2) and en.global_position.distance_to(global_position) <= aoe_rad):
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(burst_dmg, 0.5)
+					en.take_damage_ex(burst_dmg, 0.5, RunState.Source.EFFECT, "void_spores")
 				elif en.has_method("take_damage"):
 					en.take_damage(burst_dmg)
 
 		# 辉光×秘影双修：触发蚀影爆裂时额外射出 3 枚追踪光弹
 		if RunState.has_relic("duo_gold_void"):
+			RunState.record_trigger("duo_gold_void")
 			for k in 3:
 				var p := PROJ_SCENE.instantiate()
+				p.damage_source = RunState.Source.EFFECT
+				p.effect_id = "duo_gold_void"
 				p.direction = Vector2.RIGHT.rotated(TAU * float(k) / 3.0)
 				p.damage = maxi(7, roundi(float(RunState.light_damage()) * 0.65))
 				p.speed = 420.0
@@ -911,7 +915,7 @@ func _trigger_hitstop(dur: float) -> void:
 	t.timeout.connect(func() -> void: Engine.time_scale = 1.0)
 
 
-func take_damage_ex(amount: int, knock_mult := 1.0) -> bool:
+func take_damage_ex(amount: int, knock_mult := 1.0, source: int = RunState.Source.HERO, effect := "", special := false, crit := -1) -> bool:
 	if _spawn_left > 0.0 or hp <= 0:
 		return false
 	var dmg := amount
@@ -934,7 +938,11 @@ func take_damage_ex(amount: int, knock_mult := 1.0) -> bool:
 	get_tree().current_scene.add_child(ftxt)
 	if is_heavy:
 		_trigger_hitstop(0.024)
+	var before := hp
 	hp = maxi(0, hp - dmg)
+	RunState.record_damage(source, before - hp, is_boss, hp == 0, effect, special, crit)
+	if before > hp:
+		RunState.on_enemy_hit()
 	_flash_left = 0.1
 	var hero := get_tree().get_first_node_in_group("hero") as Node2D
 	if hero:
@@ -970,12 +978,13 @@ func _die() -> void:
 	get_tree().current_scene.add_child(burst)
 
 	if RunState.has_relic("void_echo") and not is_boss:
+		RunState.record_trigger("void_echo")
 		var echo_dmg := 12 + roundi(float(RunState.light_damage()) * 0.50)
 		for e in get_tree().get_nodes_in_group("enemy"):
 			var en := e as Node2D
 			if en and en != self and is_instance_valid(en) and en.global_position.distance_to(global_position) <= 125.0:
 				if en.has_method("take_damage_ex"):
-					en.take_damage_ex(echo_dmg, 0.4)
+					en.take_damage_ex(echo_dmg, 0.4, RunState.Source.EFFECT, "void_echo")
 
 	var rem := spore_drop
 	while rem > 0:

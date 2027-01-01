@@ -31,8 +31,44 @@ var shield := 0
 var iframe_left := 0.0
 var potions := 0
 var combat_rooms_cleared := 0
+enum Source { HERO, EAGLE, MOON, EFFECT }
+var damage_by_source: Array[int] = []
+var boss_by_source: Array[int] = []
+var kills_by_source: Array[int] = []
+var boss_kills_by_source: Array[int] = []
+var effect_damage := {}
+var boss_effect_damage := {}
+var stats_active := false
 var enemies_killed := 0
 var run_elapsed := 0.0
+
+class CombatTotals:
+	var seconds := 0.0
+	var basic := 0
+	var skill := 0
+	var effects := 0
+	var rolls := 0
+	var crits := 0
+
+	func hit(lost: int, effect: bool, special: bool, crit: int) -> void:
+		if effect:
+			effects += lost
+		elif special:
+			skill += lost
+		else:
+			basic += lost
+		# -1 表示没有暴击判定，例如固定伤害的爆裂。
+		if crit >= 0:
+			rolls += 1
+			crits += crit
+
+var combat := CombatTotals.new()
+var boss_combat := CombatTotals.new()
+var boss_times: Array[String] = []
+var triggers := {}
+var hp_lost := 0
+var blocked := 0
+var restored := 0
 var relics: Array[String] = []
 var weapon_aspects: Array[String] = []
 var faction_counts := {"gold": 0, "aqua": 0, "thorn": 0, "void": 0}
@@ -55,6 +91,8 @@ var skill_cooldown_mult := 1.0
 var dash_iframe_bonus := 0.0
 var pickup_radius_mult := 1.0
 var spore_gain_mult := 1.0
+var _oath_spore_mult := 1.0
+var _spore_fraction := 0.0
 var _spore_emit_pending := false
 var crit_chance := 0.0
 var merchant_intel_active := false
@@ -65,7 +103,10 @@ var oath_enemy_speed_mult := 1.0
 var oath_boss_extra_mult := 1.0
 var oath_no_potion := false
 
-# 测试作弊倍率（不随开局重置，需点重置还原）
+# 只在内存保留开局参数，重开沿用，返回营地时丢弃。
+var debug_setup: Dictionary = {}
+var debug_invincible := false
+var debug_no_cd := false
 var cheat_speed_mult := 1.0
 var cheat_damage_mult := 1.0
 
@@ -84,7 +125,44 @@ func get_weapon_cfg() -> Dictionary:
 	return RelicDB.WEAPONS.get(selected_weapon, RelicDB.WEAPONS["forest_blade"])
 
 
+# 在扣血后、死亡连锁和结算前记账，过量伤害不计入。
+func record_trigger(id: String) -> void:
+	if stats_active:
+		triggers[id] = triggers.get(id, 0) + 1
+
+
+func record_damage(source: int, lost: int, boss: bool, killed: bool, effect := "", special := false, crit := -1) -> void:
+	if not stats_active or lost <= 0:
+		return
+	var independent := source == Source.EFFECT or not effect.is_empty()
+	combat.hit(lost, independent, special, crit)
+	if boss:
+		boss_combat.hit(lost, independent, special, crit)
+	damage_by_source[source] += lost
+	if not effect.is_empty():
+		effect_damage[effect] = effect_damage.get(effect, 0) + lost
+		if boss:
+			boss_effect_damage[effect] = boss_effect_damage.get(effect, 0) + lost
+	if boss:
+		boss_by_source[source] += lost
+		if killed:
+			boss_kills_by_source[source] += 1
+	if killed:
+		kills_by_source[source] += 1
+		enemies_killed += 1
+
+
+func leave_debug_run() -> void:
+	if not debug_setup.is_empty():
+		selected_weapon = debug_setup.original_weapon
+		debug_setup = {}
+
+
 func reset_run() -> void:
+	debug_invincible = false
+	debug_no_cd = false
+	cheat_damage_mult = 1.0
+	cheat_speed_mult = 1.0
 	max_health = BASE_MAX_HEALTH
 	health = max_health
 	spores = 0
@@ -100,6 +178,8 @@ func reset_run() -> void:
 	dash_iframe_bonus = 0.0
 	pickup_radius_mult = 1.0
 	spore_gain_mult = 1.0
+	_oath_spore_mult = 1.0
+	_spore_fraction = 0.0
 	_spore_emit_pending = false
 	crit_chance = 0.0
 	merchant_intel_active = false
@@ -110,8 +190,21 @@ func reset_run() -> void:
 	oath_no_potion = false
 	potions = 0
 	combat_rooms_cleared = 0
+	stats_active = true
+	effect_damage.clear()
+	boss_effect_damage.clear()
+	for counters in [damage_by_source, boss_by_source, kills_by_source, boss_kills_by_source]:
+		counters.resize(Source.size())
+		counters.fill(0)
 	enemies_killed = 0
 	run_elapsed = 0.0
+	combat = CombatTotals.new()
+	boss_combat = CombatTotals.new()
+	boss_times.clear()
+	triggers.clear()
+	hp_lost = 0
+	blocked = 0
+	restored = 0
 	blade_stance = SaveState.blade_stance
 	wand_stance = SaveState.wand_stance
 	bow_stance = SaveState.bow_stance
@@ -204,13 +297,17 @@ func grant_iframe(duration: float) -> void:
 
 
 func take_damage(amount: int) -> bool:
-	if iframe_left > 0.0:
+	if debug_invincible or iframe_left > 0.0:
 		return false
 	if shield > 0:
+		if stats_active:
+			blocked += 1
 		shield -= 1
 		iframe_left = 1.0
 		shield_changed.emit(shield)
 		return true
+	if stats_active:
+		hp_lost += mini(health, amount)
 	health = maxi(0, health - amount)
 	if health == 0 and revive_left > 0:
 		revive_left -= 1
@@ -228,13 +325,20 @@ func take_damage(amount: int) -> bool:
 
 
 func heal(amount: int) -> void:
+	var previous := health
 	health = mini(max_health, health + amount)
+	if stats_active:
+		restored += maxi(0, health - previous)
 	health_changed.emit(health, max_health)
 
 
-func add_spores(amount: int) -> void:
-	var gain := maxi(1, roundi(float(amount) * spore_gain_mult)) if amount > 0 else amount
-	spores += gain
+func add_spores(amount: int, combat := true) -> void:
+	# 誓约与遗物分开计算，消除营地购买和局内拾取的顺序差异。
+	if amount > 0:
+		var exact := amount * _oath_spore_mult * (spore_gain_mult if combat else 1.0) + _spore_fraction
+		amount = floori(exact + 0.000001)
+		_spore_fraction = maxf(0.0, exact - amount)
+	spores += amount
 	if not _spore_emit_pending:
 		_spore_emit_pending = true
 		call_deferred("_flush_spores_signal")
@@ -286,7 +390,8 @@ func add_relic(relic_id: String) -> Array[String]:
 		return newly_activated
 
 	relics.append(relic_id)
-	SaveState.unlock_relic(relic_id)
+	if debug_setup.is_empty():
+		SaveState.unlock_relic(relic_id)
 	match relic_id:
 		"dewdrop":
 			damage_mult *= 1.18
@@ -360,6 +465,40 @@ func add_relic(relic_id: String) -> Array[String]:
 	return newly_activated
 
 
+func weapon_and_stance() -> String:
+	var stance: String = RelicDB.BLADE_STANCES[blade_stance].name
+	match selected_weapon:
+		"forest_bow":
+			stance = RelicDB.BOW_STANCES[bow_stance].name
+		"dew_wand":
+			stance = RelicDB.WAND_STANCES[wand_stance].name
+	return "%s  ·  %s" % [get_weapon_cfg().name, stance]
+
+
+func build_summary() -> String:
+	var groups := {"灵锻": [], "共鸣": [], "双修": [], "遗物": []}
+	for aspect in weapon_aspects:
+		groups["灵锻"].append(RelicDB.get_item(aspect).get("name", aspect))
+	for faction in faction_counts:
+		var count: int = faction_counts[faction]
+		if count >= 2:
+			groups["共鸣"].append("%s·%d件" % [RelicDB.FACTIONS[faction].name, 4 if count >= 4 else 2])
+	for rid in relics:
+		var item := RelicDB.get_item(rid)
+		groups["双修" if item.get("is_duo", false) else "遗物"].append(item.get("name", rid))
+	var lines := PackedStringArray()
+	for group in groups:
+		lines.append(group + "    " + ("、".join(groups[group]) if groups[group] else "无"))
+	return "\n\n".join(lines)
+
+
+func on_enemy_hit() -> void:
+	if not room_siphon_used and has_relic("void_siphon") and stats_active:
+		room_siphon_used = true
+		record_trigger("void_siphon")
+		grant_shield(1)
+
+
 func on_combat_room_entered() -> void:
 	room_siphon_used = false
 	if has_resonance("thorn", 4) and shield == 0:
@@ -369,10 +508,13 @@ func on_combat_room_entered() -> void:
 func on_combat_room_cleared() -> void:
 	combat_rooms_cleared += 1
 	if relics.has("bark") and combat_rooms_cleared % 3 == 0:
+		record_trigger("bark")
 		heal(1)
 	if relics.has("moss_buckle") and combat_rooms_cleared % 2 == 0:
+		record_trigger("moss_buckle")
 		grant_shield(1)
 	if relics.has("duo_gold_thorn") and combat_rooms_cleared % 2 == 0:
+		record_trigger("duo_gold_thorn")
 		heal(1)
 		grant_shield(1)
 	if has_resonance("thorn", 2) and health >= max_health:
@@ -439,6 +581,6 @@ func apply_shrine_oaths() -> void:
 		floor_refill_potion = false
 	if SaveState.get_oath_lv("oath_price") >= 1:
 		shop_discount *= 1.30
-	spore_gain_mult *= SaveState.oath_spore_mult()
+	_oath_spore_mult = SaveState.oath_spore_mult()
 	potions_changed.emit(potions)
 	build_changed.emit()
